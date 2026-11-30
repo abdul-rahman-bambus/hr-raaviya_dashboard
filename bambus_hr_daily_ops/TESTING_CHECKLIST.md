@@ -1,5 +1,13 @@
 # Attendance Automation Test Checklist
 
+## Late & OT Approvals — 18.0.1.115.0
+
+- **285 Odoo tests** and **35 Chromium component tests** passed.
+- The combined queue counts each employee once, keeps a card while either item
+  is pending, and rechecks the selected date before returning to all attendance.
+- Installed Chromium verified the one-card approval refresh, retention of another
+  pending card, and both Approved labels and colors in Daily Attendance.
+
 ## Save from a filtered Daily Attendance card — 18.0.1.114.0
 
 - **284 Odoo tests** and **34 Chromium component tests** passed.

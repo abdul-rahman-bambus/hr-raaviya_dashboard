@@ -124,6 +124,38 @@ class TestDashboardReadScope(TransactionCase):
         self.assertEqual(refresh['metrics']['fine_review_count'], baseline['metrics']['fine_review_count'])
         self.assertEqual(refresh['metrics']['fine'], round(baseline['metrics']['fine'] + .08, 2))
 
+    def test_combined_approval_queue_counts_each_employee_once(self):
+        self.template.overtime_enabled = True
+        self.punches[0].check_out = datetime(2026, 10, 22, 18)
+        employee_ids = set(self.people.ids)
+        options = {'offset': 0, 'query': 'Read scope', 'status_filter': 'approvals'}
+        data = self.service.get_attendance_dashboard(self.day, **options)
+        self.assertEqual({row['id'] for row in data['daily_attendance']}, employee_ids)
+        self.assertEqual(data['paging']['total'], 4)
+        self.assertEqual(data['metrics']['approval_review_count'], 4)
+        self.assertEqual(data['metrics']['fine_review_count'], 4)
+        self.assertEqual(data['metrics']['overtime_review_count'], 1)
+
+        for employee in self.people:
+            line = self.service._day_review(employee, self.day, create=True)
+            line.write({'fine_state': 'approved', 'fine_hours': .5})
+        data = self.service.get_attendance_dashboard(self.day, after_review=True, **options)
+        self.assertEqual(data['status_filter'], 'approvals')
+        self.assertEqual([row['id'] for row in data['daily_attendance']], [self.people[0].id])
+        self.assertEqual(data['daily_attendance'][0]['fine_review_state'], 'approved')
+        self.assertEqual(data['metrics']['approval_review_count'], 1)
+
+        line = self.service._day_review(self.people[0], self.day)
+        line.write({'overtime_state': 'approved', 'overtime_hours': 1})
+        card = self.service.get_attendance_dashboard(
+            self.day, limit=1, refresh_employee_id=self.people[0].id, after_review=True, **options,
+        )
+        self.assertTrue(card['card_refresh']['reload_review_filter'])
+        data = self.service.get_attendance_dashboard(self.day, after_review=True, **options)
+        self.assertEqual(data['status_filter'], 'all')
+        self.assertEqual(data['metrics']['approval_review_count'], 0)
+        self.assertEqual(data['daily_attendance'][0]['overtime_review_state'], 'approved')
+
     def test_outside_scope_uses_normal_historical_contract_resolution(self):
         employee = self.people[0]
         next_day = self.day + timedelta(days=1)
