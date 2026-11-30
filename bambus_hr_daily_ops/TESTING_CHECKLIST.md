@@ -1,5 +1,15 @@
 # Attendance Automation Test Checklist
 
+## Save from a Daily Attendance card — 18.0.1.113.0
+
+- **283 Odoo tests** and **33 Chromium component tests** passed.
+- The main roster keeps existing card nodes while attendance edits and approvals
+  refresh the saved cards. A later save's counts survive older responses.
+- Installed Odoo verified a one-card request after combined approval and a full
+  date switch that picked up changed grace rules.
+- On a 120-employee local fixture, median backend refresh time was 159 ms for
+  the first roster batch and 44 ms for a card, with matching pending counts.
+
 ## Daily Attendance cards without photos — 18.0.1.112.0
 
 - **32 Chromium component tests** passed, including the photo-free cards and

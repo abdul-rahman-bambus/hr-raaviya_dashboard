@@ -409,6 +409,43 @@ class DashboardUpdates(unittest.TestCase):
         self.assertTrue(self.page.evaluate('row.isConnected'))
         self.assertEqual(self.page.get_by_role('dialog').count(), 0)
 
+    def test_main_roster_updates_only_saved_cards_and_keeps_latest_counts(self):
+        self.mount('AttendanceEditor', """Object.assign(dailyData('2026-10-07'),
+            {paging: {total: 25, next_offset: 25, has_more: false}})""")
+        self.page.evaluate("""() => {
+            window.originalRows = [...document.querySelectorAll('.o_bae_employee')];
+            const person = component.state.data.daily_attendance[0];
+            component.state.adjustment = {wizard_id: 1, adjustment: 'review', date: '2026-10-07',
+                employee: person.name, items: [], employeeRecord: person};
+            component.saveAdjustment();
+        }""")
+        self.page.evaluate('requests[1].resolve({})')
+        self.page.wait_for_function('requests.length === 3')
+        first_options = self.page.evaluate('requests[2].args[3]')
+        self.assertEqual(first_options, {
+            'selected_date': '2026-10-07', 'offset': 0, 'limit': 1,
+            'employee_filter_id': 1, 'refresh_employee_only': True,
+        })
+        self.assertFalse(self.page.evaluate('component.state.loading'))
+        cards = self.page.locator('.o_bae_employee')
+        self.assertTrue(cards.nth(1).get_by_title('Review overtime').is_enabled())
+        self.page.evaluate("() => { component.setStatus(component.state.data.daily_attendance[1], 'absent'); }")
+        self.page.evaluate("requests[3].resolve({status: 'absent'})")
+        self.page.wait_for_function('requests.length === 5')
+        self.assertEqual(self.page.evaluate("requests[4].args[3].employee_filter_id"), 2)
+        self.page.evaluate("""requests[4].resolve({metrics: {fine_review_count: 2},
+            daily_attendance: [{...employee(2), status: 'absent'}]})""")
+        self.tick()
+        self.page.evaluate("""requests[2].resolve({metrics: {fine_review_count: 3},
+            daily_attendance: [{...employee(1), fine_review_state: 'approved'}]})""")
+        self.tick()
+        self.assertTrue(self.page.evaluate("""originalRows.every(
+            (row, index) => document.querySelectorAll('.o_bae_employee')[index] === row)"""))
+        self.assertEqual(self.page.evaluate('component.state.totalRows'), 25)
+        self.assertEqual(self.page.evaluate('component.state.data.metrics.fine_review_count'), 2)
+        self.assertEqual(self.page.evaluate('component.state.data.daily_attendance[0].fine_review_state'), 'approved')
+        self.assertEqual(self.page.evaluate('requests.length'), 5)
+
     def test_paged_approval_uses_one_refresh_and_server_filter(self):
         self.mount('AttendanceEditor', """Object.assign(dailyData('2026-10-07'),
             {paging: {total: 25, next_offset: 25, has_more: false}})""")

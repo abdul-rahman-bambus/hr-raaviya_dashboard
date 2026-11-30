@@ -70,7 +70,8 @@ class AttendanceDashboard(models.AbstractModel):
             "action": action, "reason": reason, "actor_id": self.env.uid,
         })
         return self.get_attendance_dashboard(fields.Date.to_string(day),
-            **({'offset': 0, 'limit': 1, 'employee_filter_id': employee.id} if compact_response else {}))
+            **({'offset': 0, 'limit': 1, 'employee_filter_id': employee.id,
+                'refresh_employee_only': True} if compact_response else {}))
 
     @api.model
     def open_dashboard_attendance_entries(self, employee_id, selected_date):
@@ -124,7 +125,7 @@ class AttendanceDashboard(models.AbstractModel):
     @api.model
     def get_attendance_dashboard(self, selected_date=None, offset=None, limit=25,
                                  query='', status_filter='all', employee_filter_id=False,
-                                 include_logs=True, after_review=False):
+                                 include_logs=True, after_review=False, refresh_employee_only=False):
         """Read one day's metrics from employees, attendances and time off."""
         day = fields.Date.to_date(selected_date) if selected_date else fields.Date.context_today(self)
         scope = self.env.context.get('_bambus_dashboard_read_scope')
@@ -134,7 +135,8 @@ class AttendanceDashboard(models.AbstractModel):
             return self.with_context(_bambus_dashboard_read_scope=DashboardReadScope(day)).get_attendance_dashboard(
                 selected_date=day, offset=offset, limit=limit, query=query,
                 status_filter=status_filter, employee_filter_id=employee_filter_id,
-                include_logs=include_logs, after_review=after_review)
+                include_logs=include_logs, after_review=after_review,
+                refresh_employee_only=refresh_employee_only)
         company = self.env.company
         paged = offset is not None
         if paged and (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100):
@@ -149,6 +151,8 @@ class AttendanceDashboard(models.AbstractModel):
             employee_filter_id = int(employee_filter_id or 0)
         except (TypeError, ValueError):
             raise ValidationError(_('Invalid employee filter.'))
+        if refresh_employee_only and (not paged or employee_filter_id <= 0 or after_review or status_filter != 'all'):
+            raise ValidationError(_('A card refresh requires one employee and the All attendance filter.'))
         # Use the same employee population as the employee directory. Employee
         # record rules already limit this query to companies the HR user may
         # access; attendance punches must never determine roster membership.
@@ -178,13 +182,16 @@ class AttendanceDashboard(models.AbstractModel):
             ("check_in", ">=", fields.Datetime.to_string(utc_start)),
             ("check_in", "<", fields.Datetime.to_string(utc_end)),
         ])
-        # Keep the dashboard authoritative even when an automation template
-        # was changed after punches were imported. Attendance hooks recompute
-        # on punch edits, but a policy-only edit otherwise leaves stored fine
-        # and overtime snapshots stale until somebody edits an attendance.
-        if attendances:
+        # Full date reads pick up policy-only edits across the roster. After a
+        # card save, recompute that employee and use the other employees' saved
+        # detection and review values for the date-wide totals.
+        detected_attendances = (
+            attendances.filtered(lambda punch: punch.employee_id.id == employee_filter_id)
+            if refresh_employee_only else attendances
+        )
+        if detected_attendances:
             self.env["hr.attendance.overtime"].sudo().bambus_recompute_range(
-                attendances.employee_id.ids, day, day
+                detected_attendances.employee_id.ids, day, day
             )
             attendances = self.env["hr.attendance"].search([
                 ("employee_id", "in", employees.ids),
