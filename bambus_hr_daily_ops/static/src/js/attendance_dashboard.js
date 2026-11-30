@@ -109,13 +109,17 @@ export class AttendanceDashboard extends Component {
                 this.dateNavigationLocked || this.state.selectedDate !== this.state.data?.date) return;
         const sequence = this.loadSequence;
         const date = this.state.data.date;
+        const offset = this.state.nextOffset;
+        const metrics = this.state.data.metrics;
         this.state.loadingMore = true;
         this.state.moreError = "";
         try {
             const data = await this.orm.silent.call("bambus.attendance.dashboard", "get_attendance_dashboard", [], {
-                selected_date: date, offset: this.state.nextOffset, limit: this.batchSize, ...this.serverFilters,
+                selected_date: date, offset, limit: this.batchSize, ...this.serverFilters,
             });
-            if (sequence !== this.loadSequence || date !== this.state.selectedDate) return;
+            if (sequence !== this.loadSequence || date !== this.state.selectedDate ||
+                this.dateNavigationLocked || offset !== this.state.nextOffset ||
+                metrics !== this.state.data.metrics) return;
             const existing = new Set(this.state.data.daily_attendance.map(employee => employee.id));
             this.state.data.daily_attendance.push(...data.daily_attendance.filter(employee => !existing.has(employee.id)));
             this.state.data.metrics = data.metrics;

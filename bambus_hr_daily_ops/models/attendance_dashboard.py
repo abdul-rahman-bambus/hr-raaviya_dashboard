@@ -35,7 +35,8 @@ class AttendanceDashboard(models.AbstractModel):
                 "withheld": decision.action == "withhold", "reason": decision.reason or ""}
 
     @api.model
-    def set_dashboard_paid_day(self, employee_id, selected_date, kind, action, reason, compact_response=False):
+    def set_dashboard_paid_day(self, employee_id, selected_date, kind, action, reason, compact_response=False,
+                               card_filters=None):
         """Append an audited exception; never alter punches or saved extra pay."""
         if not self.env.user.has_group("hr.group_hr_user"):
             raise UserError(_("Only HR officers can change paid-day credit."))
@@ -69,9 +70,16 @@ class AttendanceDashboard(models.AbstractModel):
             "employee_id": employee.id, "date": day, "kind": kind,
             "action": action, "reason": reason, "actor_id": self.env.uid,
         })
-        return self.get_attendance_dashboard(fields.Date.to_string(day),
-            **({'offset': 0, 'limit': 1, 'employee_filter_id': employee.id,
-                'refresh_employee_only': True} if compact_response else {}))
+        if compact_response and card_filters is not None:
+            return self.get_attendance_dashboard(
+                day, offset=0, limit=1, refresh_employee_id=employee.id,
+                query=card_filters.get('query', ''), status_filter=card_filters.get('status_filter', 'all'),
+                employee_filter_id=card_filters.get('employee_filter_id', False),
+            )
+        return self.get_attendance_dashboard(day, **(
+            {'offset': 0, 'limit': 1, 'employee_filter_id': employee.id, 'refresh_employee_only': True}
+            if compact_response else {}
+        ))
 
     @api.model
     def open_dashboard_attendance_entries(self, employee_id, selected_date):
@@ -125,7 +133,8 @@ class AttendanceDashboard(models.AbstractModel):
     @api.model
     def get_attendance_dashboard(self, selected_date=None, offset=None, limit=25,
                                  query='', status_filter='all', employee_filter_id=False,
-                                 include_logs=True, after_review=False, refresh_employee_only=False):
+                                 include_logs=True, after_review=False, refresh_employee_only=False,
+                                 refresh_employee_id=False):
         """Read one day's metrics from employees, attendances and time off."""
         day = fields.Date.to_date(selected_date) if selected_date else fields.Date.context_today(self)
         scope = self.env.context.get('_bambus_dashboard_read_scope')
@@ -136,7 +145,7 @@ class AttendanceDashboard(models.AbstractModel):
                 selected_date=day, offset=offset, limit=limit, query=query,
                 status_filter=status_filter, employee_filter_id=employee_filter_id,
                 include_logs=include_logs, after_review=after_review,
-                refresh_employee_only=refresh_employee_only)
+                refresh_employee_only=refresh_employee_only, refresh_employee_id=refresh_employee_id)
         company = self.env.company
         paged = offset is not None
         if paged and (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100):
@@ -149,10 +158,14 @@ class AttendanceDashboard(models.AbstractModel):
         query = (query or '').strip().lower()
         try:
             employee_filter_id = int(employee_filter_id or 0)
+            refresh_employee_id = int(refresh_employee_id or 0)
         except (TypeError, ValueError):
             raise ValidationError(_('Invalid employee filter.'))
         if refresh_employee_only and (not paged or employee_filter_id <= 0 or after_review or status_filter != 'all'):
             raise ValidationError(_('A card refresh requires one employee and the All attendance filter.'))
+        if refresh_employee_id and (offset != 0 or limit != 1 or refresh_employee_id < 0):
+            raise ValidationError(_('A card refresh requires one employee and a one-row batch.'))
+        detection_employee_id = refresh_employee_id or (employee_filter_id if refresh_employee_only else 0)
         # Use the same employee population as the employee directory. Employee
         # record rules already limit this query to companies the HR user may
         # access; attendance punches must never determine roster membership.
@@ -186,8 +199,8 @@ class AttendanceDashboard(models.AbstractModel):
         # card save, recompute that employee and use the other employees' saved
         # detection and review values for the date-wide totals.
         detected_attendances = (
-            attendances.filtered(lambda punch: punch.employee_id.id == employee_filter_id)
-            if refresh_employee_only else attendances
+            attendances.filtered(lambda punch: punch.employee_id.id == detection_employee_id)
+            if detection_employee_id else attendances
         )
         if detected_attendances:
             self.env["hr.attendance.overtime"].sudo().bambus_recompute_range(
@@ -363,9 +376,14 @@ class AttendanceDashboard(models.AbstractModel):
 
         overtime_review_count = sum(row['overtime_review_pending'] for row in adjustments_by_employee.values())
         fine_review_count = sum(row['fine_review_pending'] for row in adjustments_by_employee.values())
+        reload_review_filter = False
         if after_review and status_filter in ('overtime', 'fine', 'overtime_review', 'fine_review'):
             pending = overtime_review_count if status_filter.startswith('overtime') else fine_review_count
-            if not pending:
+            if not pending and refresh_employee_id:
+                # Confirm that the queue is really empty with a fresh date-wide
+                # detection pass before we navigate away from this filter.
+                reload_review_filter = True
+            elif not pending:
                 status_filter = ('overtime_review' if overtime_review_count else
                                  'fine_review' if fine_review_count else 'all')
 
@@ -397,6 +415,8 @@ class AttendanceDashboard(models.AbstractModel):
 
         matching_employees = employees.sorted(key=lambda employee: ((employee.name or '').lower(), employee.id)).filtered(employee_matches)
         visible_employees = matching_employees[offset:offset + limit] if paged else matching_employees
+        if refresh_employee_id:
+            visible_employees = matching_employees.filtered(lambda employee: employee.id == refresh_employee_id)
 
         audits_by_employee = {}
         audits = self.env["bambus.hr.attendance.time.audit"].search([
@@ -656,6 +676,8 @@ class AttendanceDashboard(models.AbstractModel):
             "departments": departments,
             "shifts": shifts,
             "daily_attendance": daily_attendance,
+            **({'card_refresh': {'total': len(matching_employees),
+                                'reload_review_filter': reload_review_filter}} if refresh_employee_id else {}),
             **({'status_filter': status_filter} if after_review else {}),
             **({'paging': {'offset': offset, 'limit': limit, 'total': len(matching_employees),
                           'next_offset': offset + len(visible_employees),

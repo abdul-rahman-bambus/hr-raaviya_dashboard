@@ -1,5 +1,13 @@
 # Bambus HR Daily Ops
 
+## Save from a filtered Daily Attendance card
+
+Upgrade **Daily Ops 18.0.1.114.0** and reload the browser. A save under Late / Fine,
+Overtime or another filter refreshes the saved card and the totals in place.
+Cards that no longer match leave the list, and scrolling continues from the next
+matching employee. After the last pending item, detection is refreshed for the
+date before the dashboard switches review filters.
+
 ## Save from a Daily Attendance card
 
 Upgrade **Daily Ops 18.0.1.113.0** and reload the browser. With the All attendance
