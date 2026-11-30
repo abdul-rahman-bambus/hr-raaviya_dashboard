@@ -248,3 +248,56 @@ attendance status colours and saved payroll/approval values are unchanged.
 
 Attendance corrections after approval now require re-review of affected Fine/OT
 with retained audit evidence. See [punch correction workflow](bambus_hr_daily_ops/docs/PUNCH_CORRECTIONS_RE_REVIEW.md).
+
+## Missed checkout and next-day check-in
+
+In the company you want to test, open **Attendances → Configuration → Settings**
+and enable **Manual Correction for Missing Checkout**. The setting defaults to
+off. When enabled, automatic checkout skips that company, including the Hourly
+template job. Companies that use automatic checkout can keep their existing
+settings and shared scheduled actions.
+
+For a day shift, the first punch on a later local calendar date starts a new
+attendance. An overnight shift can still check out against the original
+attendance through its scheduled end plus the configured **Tolerance**. Once
+the next attendance starts, the earlier record appears as **Missing Checkout**
+on its Daily Attendance card and in the Attendances search filter. Its checkout
+stays blank and accrues no worked hours until HR enters the actual checkout.
+The mobile punch photo and location belong to the attendance that received
+that punch.
+
+### Test locally
+
+Use a separate test database and a test employee. If restoring a backup,
+restore its filestore too and neutralize the copied database before running
+Odoo. With this branch on your configured addons path, stop the local Odoo
+process and run the following from your Odoo source directory. Substitute your
+test database and configuration file.
+
+```bash
+python odoo-bin -c ./odoo-test.conf -d raaviya_checkout_test \
+  -u face_attendance_custom,bambus_hr_attendance_ot_fine,bambus_hr_daily_ops \
+  --max-cron-threads=0 --stop-after-init
+```
+
+The module versions for this change are Face Attendance `18.0.0.4`,
+Attendance OT/Fine `18.0.3.41.0`, and Daily Ops `18.0.1.116.0`. Restart
+local Odoo against the test database and enable the setting for the test company.
+
+1. **Day shift.** In the Attendances app, create yesterday's attendance for the
+   test employee with a check-in only. Use the employee's Odoo check-in or mobile
+   app today. Confirm it creates a new open attendance. Check yesterday in Daily
+   Attendance and verify **Missing Checkout** and an empty punch-out time.
+2. **HR correction.** Open the earlier record from the employee card's pencil or
+   the **Missing Checkout** search filter in Attendances. Enter yesterday's
+   actual checkout time. Confirm the label clears, the earlier record calculates
+   worked hours, and today's attendance remains open. Punch out today and verify
+   that today's attendance closes normally.
+3. **Overnight shift.** Use a working schedule that continues across midnight,
+   for example 22:00–06:00. A checkout during the shift or through its configured
+   tolerance closes the earlier record. In a separate run, leave the checkout
+   blank and punch after that window to verify a new check-in.
+4. **Automatic checkout.** In the test database, manually run the scheduled and
+   Hourly template auto-checkout actions with an overdue test punch. Both skip
+   employees in the opted-in company. If you also use another company with
+   automatic checkout enabled, verify that its usual checkout still runs.

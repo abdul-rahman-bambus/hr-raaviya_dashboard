@@ -665,6 +665,7 @@ class AttendanceDashboard(models.AbstractModel):
                 "fine_hours": round(employee_fine_hours, 2),
                 "worked_hours": round(display_worked_hours, 2),
                 "has_attendance": bool(employee_attendances),
+                "missing_checkout": any(attendance.missing_checkout for attendance in employee_attendances),
                 "line_id": override.id if override else False,
                 "leave_id": day_leave.id or False,
                 "leave_is_half_day": bool(day_leave and getattr(day_leave, "request_unit_half", False)),

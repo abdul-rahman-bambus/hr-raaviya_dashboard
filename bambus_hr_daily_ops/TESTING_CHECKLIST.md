@@ -660,3 +660,19 @@ selection with the daily service; it does not run the whole-company dashboard fo
 every date. Remaining acceptance: compare the customer's actual November dates,
 particularly the original 2 November source punches. No customer timestamps,
 financial decisions or finalized salaries were changed or automatically approved.
+
+## Manual correction for missed checkout
+
+- [x] Day-shift rollover uses the local date. The previous checkout stays blank
+  until HR records it. A correction that overlaps the new check-in is rejected.
+- [x] A scheduled overnight punch closes its original shift through tolerance.
+  A punch after that window starts a new attendance.
+- [x] Both automatic checkout jobs skip the opted-in company. Existing
+  auto-checkout regression tests pass with the setting off.
+- [x] Authenticated employee mobile sync preserves punch evidence and reuses
+  the saved check-in on retry. Installed Chromium verifies the Daily Attendance
+  label, the punch editor, and clearing the label after correction.
+- [x] 313 Odoo attendance and payroll regression tests and 34 Chromium
+  component tests passed on isolated copies.
+- [ ] Confirm check-in and checkout on the physical mobile app connected to a
+  local test database. Follow the root README upgrade and setup instructions.

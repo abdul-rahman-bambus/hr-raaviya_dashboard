@@ -6,6 +6,10 @@ class ResCompany(models.Model):
     _inherit = 'res.company'
 
     employee_tracking = fields.Boolean("Employee Tracking", default=False)
+    manual_checkout_required = fields.Boolean(
+        "Manual Correction for Missing Checkout",
+        help="Leave missed checkouts for HR to correct and let the next workday start with a new check-in.",
+    )
 
     def write(self, vals):
         res = super().write(vals)
@@ -28,6 +32,7 @@ class ResConfigSettings(models.TransientModel):
         readonly=False,
         string="Employee Tracking"
     )
+    manual_checkout_required = fields.Boolean(related='company_id.manual_checkout_required', readonly=False)
 
     def set_values(self):
         super().set_values()

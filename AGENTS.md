@@ -219,3 +219,21 @@ appear in customer logs; a smaller payroll-only registry does not cover them.
   when a mode changes; do not append duplicate session/aggregate proposals.
 - Recompute existing draft/verification payslips; the new day credit must reach
   DAYSWORKED days while retaining actual hours. Preserve finalized salary/details.
+
+## Missing attendance checkout
+
+- Missing checkout handling is opt-in per company through **Manual Correction
+  for Missing Checkout**. Both automatic checkout jobs skip opted-in companies.
+  Keep existing scheduled actions available for companies that use them.
+- A later local workday punch leaves the earlier checkout blank and creates the
+  new check-in. Preserve a real overnight checkout through the scheduled end
+  plus tolerance. Keep historical missing records out of active punch selection
+  and running hours. HR resolves them by entering the actual checkout, with
+  normal overlap validation and downstream punch-correction review.
+- Cover the native Odoo punch and authenticated mobile sync flows. A stale
+  mobile checkout can be the first check-in of a new workday. Keep its photo and
+  location on the new check-in and make retries reuse that record. Preserve
+  mobile punch evidence and access rules.
+- Follow the root README for isolated local upgrades and day-shift, overnight,
+  and cron checks. Include the Face Attendance and OT/Fine suites when testing
+  changes to punch selection or automatic checkout.
