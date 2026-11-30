@@ -230,8 +230,9 @@ appear in customer logs; a smaller payroll-only registry does not cover them.
   plus tolerance. Keep historical missing records out of active punch selection
   and running hours. HR resolves them by entering the actual checkout, with
   normal overlap validation and downstream punch-correction review.
-- Cover the native Odoo punch and authenticated mobile sync flows. A stale
-  mobile checkout can be the first check-in of a new workday. Keep its photo and
+- Cover manual Punch Logs creation, the native Odoo punch and authenticated
+  mobile sync. A stale mobile checkout can be the first check-in of a new
+  workday. Keep its photo and
   location on the new check-in and make retries reuse that record. Preserve
   mobile punch evidence and access rules.
 - Follow the root README for isolated local upgrades and day-shift, overnight,

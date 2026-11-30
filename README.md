@@ -280,14 +280,16 @@ python odoo-bin -c ./odoo-test.conf -d raaviya_checkout_test \
   --max-cron-threads=0 --stop-after-init
 ```
 
-The module versions for this change are Face Attendance `18.0.0.4`,
+The module versions for this change are Face Attendance `18.0.0.5`,
 Attendance OT/Fine `18.0.3.41.0`, and Daily Ops `18.0.1.116.0`. Restart
 local Odoo against the test database and enable the setting for the test company.
 
 1. **Day shift.** In the Attendances app, create yesterday's attendance for the
-   test employee with a check-in only. Use the employee's Odoo check-in or mobile
-   app today. Confirm it creates a new open attendance. Check yesterday in Daily
-   Attendance and verify **Missing Checkout** and an empty punch-out time.
+   test employee with a check-in only. Use **HRMS → Attendance → Punch Logs
+   → New** to save today's check-in with checkout blank. Repeat with a separate
+   test employee using Odoo's check-in or the mobile app. Confirm each starts a
+   new open attendance. In Daily Attendance, verify yesterday shows
+   **Missing Checkout** and an empty punch-out time.
 2. **HR correction.** Open the earlier record from the employee card's pencil or
    the **Missing Checkout** search filter in Attendances. Enter yesterday's
    actual checkout time. Confirm the label clears, the earlier record calculates

@@ -200,7 +200,32 @@ class HrAttendanceInherit(models.Model):
     def create(self, vals_list):
         if any(values.get('missing_checkout') for values in vals_list):
             raise ValidationError(_("Missing Checkout is set by the attendance workflow."))
-        records = super().create(vals_list)
+        # The Punch Logs form creates the attendance directly through the ORM.
+        defaults = self.default_get(['employee_id', 'check_in', 'check_out'])
+        next_checkins = {}
+        for values in vals_list:
+            if values.get('check_out', defaults.get('check_out')):
+                continue
+            employee_id = values.get('employee_id', defaults.get('employee_id'))
+            check_in = fields.Datetime.to_datetime(values.get('check_in', defaults.get('check_in')))
+            if employee_id and check_in:
+                next_checkins[employee_id] = min(check_in, next_checkins.get(employee_id, check_in))
+
+        missing = self.browse()
+        employees = self.env['hr.employee'].browse(sorted(next_checkins)).filtered('company_id.manual_checkout_required')
+        for employee in employees:
+            self._lock_punch_employee(employee)
+            check_in = next_checkins[employee.id]
+            previous = self._open_attendance_at(employee, check_in)
+            if previous and previous._is_new_attendance_day(check_in):
+                missing |= previous
+
+        if missing:
+            with self.env.cr.savepoint():
+                missing._mark_missing_checkout()
+                records = super().create(vals_list)
+        else:
+            records = super().create(vals_list)
         for rec in records:
             if rec.check_out:
                 rec._summarize_location_track_logs()

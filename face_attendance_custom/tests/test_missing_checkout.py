@@ -67,6 +67,49 @@ class TestMissingCheckout(TransactionCase):
         self.assertEqual(first.worked_hours, 7.5)
         self.assertEqual(self._punch(self.employee, datetime(2026, 11, 24, 11)), second)
 
+    def test_punch_logs_create_uses_manual_checkin_timestamp(self):
+        Attendance = self.env['hr.attendance']
+        first = Attendance.create({
+            'employee_id': self.employee.id,
+            'check_in': '2026-11-23 04:15:00',
+        })
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            Attendance.create({'employee_id': self.employee.id, 'check_in': '2026-11-23 05:00:00'})
+        self.assertFalse(first.missing_checkout)
+
+        second = Attendance.create({
+            'employee_id': self.employee.id,
+            'check_in': '2026-11-24 04:15:09',
+        })
+        self.assertTrue(first.missing_checkout)
+        self.assertFalse(first.check_out)
+        self.assertFalse(second.check_out)
+        first.write({'check_out': '2026-11-23 11:30:00'})
+        self.assertFalse(first.missing_checkout)
+        self.assertFalse(second.check_out)
+
+    def test_punch_logs_respects_overnight_window_and_company_opt_in(self):
+        Attendance = self.env['hr.attendance']
+        first = Attendance.create({
+            'employee_id': self.overnight_employee.id,
+            'check_in': '2026-11-23 16:30:00',
+        })
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            Attendance.create({
+                'employee_id': self.overnight_employee.id,
+                'check_in': '2026-11-24 00:45:00',
+            })
+        self.assertFalse(first.missing_checkout)
+
+        self.env.company.manual_checkout_required = False
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            Attendance.create({
+                'employee_id': self.overnight_employee.id,
+                'check_in': '2026-11-24 02:00:00',
+            })
+        self.assertFalse(first.missing_checkout)
+        self.assertFalse(first.check_out)
+
     def test_overnight_checkout_and_rollover_after_grace(self):
         first = self._punch(self.overnight_employee, datetime(2026, 11, 23, 16, 30))
         end = datetime(2026, 11, 24, 0, 45)  # 06:15 IST, within grace.

@@ -674,5 +674,8 @@ financial decisions or finalized salaries were changed or automatically approved
   label, the punch editor, and clearing the label after correction.
 - [x] 313 Odoo attendance and payroll regression tests and 34 Chromium
   component tests passed on isolated copies.
+- [x] The installed Punch Logs **New** form saves a next-day check-in and
+  leaves the prior checkout blank. Direct creation respects the same-day,
+  overnight, and opt-out rules.
 - [ ] Confirm check-in and checkout on the physical mobile app connected to a
   local test database. Follow the root README upgrade and setup instructions.
