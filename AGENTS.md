@@ -89,20 +89,6 @@ Read the root README and the affected module documentation before changing behav
   per day, falling back to 8. Keep Hourly contract rates, fixed rates, attendance
   classification, actual punches and saved financial snapshots unchanged.
 
-## Employee attendance browser
-
-- The employee monthly browser is read-only. Share fine/OT display selection with
-  Daily Attendance: live detection for draft/submitted reviews, saved hours for
-  approvals, zero for exclusions and explicit corrected-proposal re-review states.
-  Never overlay stale unreviewed day-review hours onto current detection.
-- No punch editing, leave creation or approval controls on this employee screen.
-  Route authorized HR users to the exact employee/date in Daily Attendance.
-  Preserve actual punches, financial snapshots and normal backend permissions.
-- Use one request timezone for grouping and displayed times; identify next-day
-  checkouts without changing timestamps. Dates Shown is not a calendar-day total.
-  Approved leave, explicit manual status and derived paid-day eligibility/withholding
-  retain the daily dashboard's meaning; never infer absence for unrecorded dates.
-
 ## Payroll workflow
 
 Use standard Payslip Batches > Generate Payslips, then Payroll Reports > Payslip
@@ -227,39 +213,9 @@ appear in customer logs; a smaller payroll-only registry does not cover them.
 - Include missing whole sessions in enabled late/early/internal-gap proposals on
   attended dates. Do not create leave, approve money automatically, generate an
   absence fine, or count only open/zero/outside-schedule punches as attended.
-- An open punch may expose known late arrival after session grace without granting
-  worked hours/day pay. Never forecast its checkout, early exit, internal gaps or
-  missing whole sessions. Store whole-day fine keys and session keys consistently
-  so attendance, dashboard and review agree; retain normal financial re-review.
 - Preserve Hourly pay, effective-template/contract/company boundaries, validated
   leave fractions, special-date credits/withholding and separately approved OT.
   No duplicate attendance credit for leave time. Keep saved fine snapshots even
   when a mode changes; do not append duplicate session/aggregate proposals.
 - Recompute existing draft/verification payslips; the new day credit must reach
   DAYSWORKED days while retaining actual hours. Preserve finalized salary/details.
-
-## Hourly template checkout and scroll
-
-- Template auto checkout is opt-in and only for Hourly contracts with no employee
-  or contract work calendar. Resolve policy at local check-in date. Hours apply
-  per punch; fixed time is the first local cutoff strictly after check-in.
-  Native checkout stays unchanged for scheduled employees. Unscheduled Hourly
-  punches must not fall through to the company-calendar native checkout.
-- Automatic writes keep real punch/detection/re-review hooks and immutable routine
-  audits. Tag every native cron write, including its intermediate checkout; never
-  infer a later manual edit's source from the punch's original mode.
-- Dashboard batches apply filters before paging; global metrics cover all company
-  employees and exports include all matching rows. Load card/log details only for
-  visible batches. Preserve stale-response guards, autosave/date locks and existing
-  row identities when appending. Do not reintroduce stored dashboard history.
-
-- Date-switch contract inputs may be batched inside a single dashboard read using
-  its private typed scope. Match the existing date-specific selector and sudo
-  semantics exactly; keep out-of-date/out-of-population calls on normal helpers.
-  Never reuse this input scope across requests or source writes, cache decisions,
-  skip detection on unchanged-looking dates, or accept a JSON-supplied scope.
-
-- Attendance time audits include checkout-date revision keys for financial guards.
-  Dashboard log projection follows old/new local check-in dates; do not display
-  checkout-only copies as new edits on empty days. Keep genuine deletion/move
-  history, financial logs and ambiguous legacy evidence; never delete raw audits.

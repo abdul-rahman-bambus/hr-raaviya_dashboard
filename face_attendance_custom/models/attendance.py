@@ -1,4 +1,7 @@
-from odoo import api, fields, models
+from datetime import datetime, time, timedelta
+import pytz
+
+from odoo import _, api, fields, models
 from .employee import build_google_maps_route_url
 
 
@@ -150,3 +153,59 @@ class HrAttendanceInherit(models.Model):
                 record.expected_checkout_time = record.check_in + timedelta(hours=fallback_hours)
             else:
                 record.expected_checkout_time = checkout_local.astimezone(pytz.utc).replace(tzinfo=None)
+
+    def _get_scheduled_auto_checkout_deadline(self):
+        """Return naive UTC auto-checkout deadline for scheduled days, or False to ignore."""
+        self.ensure_one()
+        if not self.check_in or not self.employee_id or self.employee_id.is_flexible:
+            return False
+
+        calendar = self.employee_id.resource_calendar_id
+        if not calendar:
+            return False
+
+        tz_name = calendar.tz or self.employee_id.tz or self.env.user.tz or "UTC"
+        tz = pytz.timezone(tz_name)
+        check_in_local = pytz.UTC.localize(self.check_in).astimezone(tz)
+        local_date = check_in_local.date()
+
+        day_attendances = calendar.attendance_ids.filtered(
+            lambda att: att.dayofweek == str(local_date.weekday())
+            and (not att.two_weeks_calendar or att.week_type == str(att.get_week_type(local_date)))
+        )
+        if not day_attendances:
+            return False
+
+        max_hour_to = max(day_attendances.mapped("hour_to"))
+        scheduled_end_naive = datetime.combine(local_date, time.min) + timedelta(minutes=round(max_hour_to * 60))
+        tolerance = max(self.employee_id.company_id.auto_check_out_tolerance or 0.0, 0.0)
+
+        if check_in_local.replace(tzinfo=None) >= scheduled_end_naive:
+            # Post-shift check-in: close after tolerance, or 1 minute if tolerance is 0
+            if tolerance > 0:
+                return self.check_in + timedelta(hours=tolerance)
+            return self.check_in + timedelta(minutes=1)
+
+        deadline_naive = scheduled_end_naive + timedelta(hours=tolerance)
+        return tz.localize(deadline_naive, is_dst=False).astimezone(pytz.UTC).replace(tzinfo=None)
+
+    @api.model
+    def _cron_auto_check_out(self):
+        """Close open scheduled-day attendances at scheduled end + tolerance; ignore unscheduled/off-days."""
+        to_verify = self.search([
+            ("check_out", "=", False),
+            ("employee_id.company_id.auto_check_out", "=", True),
+        ])
+        if not to_verify:
+            return
+
+        now = fields.Datetime.now()
+        body = _("This attendance was automatically checked out because the employee exceeded the allowed time for their scheduled work hours.")
+        for att in to_verify:
+            deadline = att._get_scheduled_auto_checkout_deadline()
+            if deadline and now >= deadline:
+                att.write({
+                    "check_out": deadline,
+                    "out_mode": "auto_check_out",
+                })
+                att.message_post(body=body)
