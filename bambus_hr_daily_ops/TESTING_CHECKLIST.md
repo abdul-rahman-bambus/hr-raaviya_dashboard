@@ -1,5 +1,14 @@
 # Attendance Automation Test Checklist
 
+## Save from a filtered Daily Attendance card — 18.0.1.114.0
+
+- **284 Odoo tests** and **34 Chromium component tests** passed.
+- Filtered approvals preserve matching cards and update the scroll offset
+  when a saved card leaves the list. An empty review queue gets a full date
+  recheck before navigation.
+- Installed Odoo verified a one-card request after a combined approval in
+  Late / Fine and preserved the other card in the filtered list.
+
 ## Save from a Daily Attendance card — 18.0.1.113.0
 
 - **283 Odoo tests** and **33 Chromium component tests** passed.

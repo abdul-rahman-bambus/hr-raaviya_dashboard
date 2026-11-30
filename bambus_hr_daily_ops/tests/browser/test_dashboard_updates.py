@@ -424,7 +424,8 @@ class DashboardUpdates(unittest.TestCase):
         first_options = self.page.evaluate('requests[2].args[3]')
         self.assertEqual(first_options, {
             'selected_date': '2026-10-07', 'offset': 0, 'limit': 1,
-            'employee_filter_id': 1, 'refresh_employee_only': True,
+            'refresh_employee_id': 1, 'employee_filter_id': False,
+            'status_filter': 'all', 'query': '', 'after_review': True,
         })
         self.assertFalse(self.page.evaluate('component.state.loading'))
         cards = self.page.locator('.o_bae_employee')
@@ -432,7 +433,7 @@ class DashboardUpdates(unittest.TestCase):
         self.page.evaluate("() => { component.setStatus(component.state.data.daily_attendance[1], 'absent'); }")
         self.page.evaluate("requests[3].resolve({status: 'absent'})")
         self.page.wait_for_function('requests.length === 5')
-        self.assertEqual(self.page.evaluate("requests[4].args[3].employee_filter_id"), 2)
+        self.assertEqual(self.page.evaluate("requests[4].args[3].refresh_employee_id"), 2)
         self.page.evaluate("""requests[4].resolve({metrics: {fine_review_count: 2},
             daily_attendance: [{...employee(2), status: 'absent'}]})""")
         self.tick()
@@ -446,7 +447,53 @@ class DashboardUpdates(unittest.TestCase):
         self.assertEqual(self.page.evaluate('component.state.data.daily_attendance[0].fine_review_state'), 'approved')
         self.assertEqual(self.page.evaluate('requests.length'), 5)
 
-    def test_paged_approval_uses_one_refresh_and_server_filter(self):
+    def test_filtered_approval_keeps_matching_cards_and_updates_scroll_offset(self):
+        self.mount_paged_editor()
+        self.page.evaluate("""() => {
+            component.state.data.daily_attendance.forEach(person => person.fine_hours = .5);
+            component.state.statusFilter = 'fine';
+        }""")
+        self.tick()
+        self.page.evaluate("""() => {
+            window.firstCard = document.querySelector('.o_bae_employee');
+            window.secondCard = document.querySelectorAll('.o_bae_employee')[1];
+            window.saveFirstCard = () => {
+                const person = component.state.data.daily_attendance[0];
+                component.state.adjustment = {wizard_id: 1, adjustment: 'review', date: '2026-10-07',
+                    employee: person.name, items: [], employeeRecord: person};
+                component.saveAdjustment();
+            };
+            saveFirstCard();
+        }""")
+        self.page.evaluate('requests[1].resolve({})')
+        self.page.wait_for_function('requests.length === 3')
+        self.assertEqual(self.page.evaluate('requests[2].args[3].refresh_employee_id'), 1)
+        self.assertEqual(self.page.evaluate('requests[2].args[3].status_filter'), 'fine')
+        self.page.evaluate("""requests[2].resolve({metrics: {fine_review_count: 8},
+            daily_attendance: [{...employee(1), fine_hours: .5, fine_review_state: 'approved'}],
+            card_refresh: {total: 60}})""")
+        self.page.wait_for_function('!component.state.savingIds[1]')
+        self.assertTrue(self.page.evaluate('firstCard.isConnected && secondCard.isConnected'))
+        self.assertEqual(self.page.evaluate('component.state.nextOffset'), 25)
+        self.assertFalse(self.page.evaluate('component.state.loading'))
+
+        self.page.evaluate('saveFirstCard()')
+        self.page.evaluate('requests[3].resolve({})')
+        self.page.wait_for_function('requests.length === 5')
+        self.page.evaluate("""requests[4].resolve({metrics: {fine_review_count: 8},
+            daily_attendance: [], card_refresh: {total: 59}})""")
+        self.page.wait_for_function('!component.state.savingIds[1]')
+        self.tick()
+        self.assertFalse(self.page.evaluate('firstCard.isConnected'))
+        self.assertTrue(self.page.evaluate('secondCard.isConnected'))
+        self.assertEqual(self.page.evaluate('component.state.statusFilter'), 'fine')
+        self.assertEqual(self.page.evaluate('component.state.totalRows'), 59)
+        self.assertEqual(self.page.evaluate('requests.length'), 5)
+        self.page.evaluate("() => { component.loadMore(); }")
+        self.page.wait_for_function('requests.length === 6')
+        self.assertEqual(self.page.evaluate('requests[5].args[3].offset'), 24)
+
+    def test_last_paged_approval_rechecks_date_before_switching_filter(self):
         self.mount('AttendanceEditor', """Object.assign(dailyData('2026-10-07'),
             {paging: {total: 25, next_offset: 25, has_more: false}})""")
         self.page.evaluate("""() => {
@@ -460,15 +507,21 @@ class DashboardUpdates(unittest.TestCase):
         options = self.page.evaluate('requests[2].args[3]')
         self.assertTrue(options['after_review'])
         self.assertEqual(options['status_filter'], 'overtime_review')
+        self.assertEqual(options['refresh_employee_id'], 1)
         self.assertIn('Attendance adjustments saved', self.page.evaluate('notifications[0][0]'))
+        self.page.evaluate("""requests[2].resolve({metrics: {overtime_review_count: 0, fine_review_count: 1},
+            daily_attendance: [], card_refresh: {total: 0, reload_review_filter: true}})""")
+        self.page.wait_for_function('requests.length === 4')
+        self.assertTrue(self.page.evaluate('requests[3].args[3].after_review'))
+        self.assertEqual(self.page.evaluate('requests[3].args[3].refresh_employee_id ?? null'), None)
         self.page.evaluate("""() => {
             const data = dailyData('2026-10-07');
             data.daily_attendance = [{...employee(2), fine_review_pending: true}];
-            requests[2].resolve({...data, status_filter: 'fine_review',
+            requests[3].resolve({...data, status_filter: 'fine_review',
                 paging: {total: 1, next_offset: 1, has_more: false}});
         }""")
         self.tick()
-        self.assertEqual(self.page.evaluate('requests.length'), 3)
+        self.assertEqual(self.page.evaluate('requests.length'), 4)
         self.assertEqual(self.page.evaluate('component.state.statusFilter'), 'fine_review')
         self.assertEqual(self.page.evaluate('component.state.selectedDate'), '2026-10-07')
         self.assertIn('Employee 2', self.page.locator('.o_bae_employee').inner_text())
@@ -700,7 +753,7 @@ class DashboardUpdates(unittest.TestCase):
         self.assertTrue(self.page.locator('input[type=date]').is_disabled())
         self.page.evaluate('requests[1].resolve({line_id:1,worked_hours:7,status:"present"})')
         self.page.wait_for_function('requests.length === 3')
-        self.assertEqual(self.page.evaluate('requests[2].args[3].employee_filter_id'), 1)
+        self.assertEqual(self.page.evaluate('requests[2].args[3].refresh_employee_id'), 1)
         self.assertEqual(self.page.evaluate('requests[2].args[3].limit'), 1)
         self.page.evaluate("""() => {
             const data=pagedData('2026-10-07',0,1);

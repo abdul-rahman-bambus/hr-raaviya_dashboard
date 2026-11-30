@@ -1,5 +1,10 @@
 # Attendance approvals and weekly-off pay
 
+Daily Ops **18.0.1.114.0** refreshes the saved card and totals within the active
+filter. A card whose updated values no longer match drops out. When the active
+review type appears complete, the dashboard checks the whole selected date
+before moving to the next review type or returning to all attendance.
+
 Daily Ops **18.0.1.111.0** reuses the current fine components when checking and
 saving a review. Attendance OT/Fine **18.0.3.40.0** limits the detection query to
 the employee calendar dates involved in the dashboard refresh.

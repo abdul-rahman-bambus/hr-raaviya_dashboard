@@ -96,6 +96,18 @@ class TestDashboardPaging(TransactionCase):
         self.assertEqual(filtered['daily_attendance'][0]['fine_hours'], round(25 / 60, 2))
         self.assertEqual(first['metrics']['fine_review_count'], filtered['metrics']['fine_review_count'])
         self.assertGreaterEqual(first['metrics']['fine_review_count'], 1)
+        card = self.read(offset=0, limit=1, status_filter='fine_review', refresh_employee_id=employee.id)
+        self.assertEqual(card['daily_attendance'], filtered['daily_attendance'])
+        self.assertEqual(card['card_refresh'], {'total': 1, 'reload_review_filter': False})
+        self.assertEqual(card['metrics'], first['metrics'])
+        excluded = self.read(offset=0, limit=1, status_filter='fine_review',
+                             refresh_employee_id=self.people[0].id)
+        self.assertEqual(excluded['daily_attendance'], [])
+        self.assertEqual(excluded['card_refresh']['total'], 1)
+        recheck = self.read(offset=0, limit=1, status_filter='overtime_review', after_review=True,
+                            refresh_employee_id=employee.id)
+        self.assertEqual(recheck['status_filter'], 'overtime_review')
+        self.assertTrue(recheck['card_refresh']['reload_review_filter'])
         after_review = self.read(offset=0, status_filter='overtime_review', after_review=True)
         self.assertEqual(after_review['status_filter'], 'fine_review')
         self.assertEqual(after_review['daily_attendance'], filtered['daily_attendance'])

@@ -87,6 +87,16 @@ class TestPaidDayWithholding(TransactionCase):
         self.assertEqual(set(history.mapped('action')), {'withhold', 'restore'})
         self.assertFalse(self.env['hr.leave'].search([('employee_id', '=', self.employee.id)]))
 
+    def test_filtered_paid_day_save_returns_the_card_only_if_it_still_matches(self):
+        data = self.sheet_model.with_user(self.officer).set_dashboard_paid_day(
+            self.employee.id, '2026-10-18', 'weekly_off', 'withhold', 'HR exception',
+            compact_response=True, card_filters={'status_filter': 'paid_weekly_off',
+                                                 'employee_filter_id': self.employee.id},
+        )
+        self.assertEqual(data['daily_attendance'], [])
+        self.assertEqual(data['card_refresh']['total'], 0)
+        self.assertEqual(self.row('2026-10-18')['status'], 'unpaid_weekly_off')
+
     def test_worked_day_keeps_punches_and_approved_ot_fine(self):
         attendance = self.env['hr.attendance'].create({
             'employee_id': self.employee.id, 'check_in': datetime(2026, 10, 18, 9),

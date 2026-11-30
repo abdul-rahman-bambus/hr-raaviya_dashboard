@@ -37,17 +37,16 @@ export class AttendanceEditor extends AttendanceDashboard {
         if (!form || form.saving || !form.reason.trim()) return;
         form.saving = true;
         this.state.savingIds[form.employee.id] = true;
+        const sequence = this.loadSequence;
+        const cardSequence = this.state.serverPaging ? ++this.cardRefreshSequence : 0;
         try {
             const data = await this.orm.silent.call("bambus.attendance.dashboard", "set_dashboard_paid_day", [
                 form.employee.id, form.date, form.employee.paid_day_kind, form.action, form.reason.trim(),
-            ], {compact_response: this.state.serverPaging});
-            const updated = data.daily_attendance.find(item => item.id === form.employee.id);
-            if (updated) Object.assign(form.employee, updated);
-            this.state.data.metrics = data.metrics;
-            this.state.data.departments = data.departments;
-            this.state.data.shifts = data.shifts;
+            ], {compact_response: this.state.serverPaging, card_filters: this.serverFilters});
+            if (sequence === this.loadSequence && form.date === this.state.selectedDate) {
+                this.applyEmployeeRefresh(form.employee, data, cardSequence);
+            }
             this.state.paidDayDecision = null;
-            if (this.state.serverPaging && this.state.statusFilter !== 'all') await this.load(form.date);
             this.notification.add(form.action === "withhold" ? "Paid-off credit withheld." : "Paid-off credit restored according to the current template.", {type: "success"});
         } catch (error) {
             this.notification.add(error.cause?.message || error.message || "Unable to update paid-off credit.", {type: "danger"});
@@ -260,33 +259,26 @@ export class AttendanceEditor extends AttendanceDashboard {
     }
 
     async syncEmployee(employee, date = this.state.data.date, afterReview = false) {
-        const focusedRefresh = this.state.serverPaging && this.state.statusFilter === "all";
-        if (afterReview && this.state.serverPaging && !focusedRefresh) {
-            if (date === this.state.selectedDate) await this.load(date, {afterReview: true});
-            return;
-        }
+        if (date !== this.state.selectedDate) return;
         const sequence = this.loadSequence;
-        const cardSequence = focusedRefresh ? ++this.cardRefreshSequence : 0;
+        const cardSequence = this.state.serverPaging ? ++this.cardRefreshSequence : 0;
         try {
             const data = await this.orm.silent.call(
                 "bambus.attendance.dashboard",
                 "get_attendance_dashboard",
                 [],
-                {selected_date: date, ...(this.state.serverPaging ? {
-                    offset: 0, limit: 1, employee_filter_id: employee.id,
-                    ...(focusedRefresh ? {refresh_employee_only: true} : {}),
+                {selected_date: date, ...(cardSequence ? {
+                    offset: 0, limit: 1, refresh_employee_id: employee.id, ...this.serverFilters,
+                    after_review: afterReview,
                 } : {})}
             );
             if (sequence !== this.loadSequence || date !== this.state.selectedDate) return;
-            const updatedEmployee = data.daily_attendance.find((item) => item.id === employee.id);
-            if (updatedEmployee) {
-                Object.assign(employee, updatedEmployee);
-            }
-            if (!focusedRefresh || cardSequence > this.appliedCardRefreshSequence) {
-                this.state.data.metrics = data.metrics;
-                this.state.data.departments = data.departments;
-                this.state.data.shifts = data.shifts;
-                if (focusedRefresh) this.appliedCardRefreshSequence = cardSequence;
+            this.applyEmployeeRefresh(employee, data, cardSequence);
+            if (cardSequence) {
+                if (data.card_refresh?.reload_review_filter && cardSequence === this.appliedCardRefreshSequence) {
+                    await this.load(date, {afterReview: true});
+                }
+                return;
             }
             if (afterReview && ["overtime", "fine", "overtime_review", "fine_review"].includes(this.state.statusFilter)) {
                 const pendingOT = data.metrics.overtime_review_count === undefined ? data.daily_attendance.some(row => row.overtime_review_pending) : Boolean(data.metrics.overtime_review_count);
@@ -297,12 +289,34 @@ export class AttendanceEditor extends AttendanceDashboard {
                     this.state.currentPage = 1;
                 }
             }
-            if (this.state.serverPaging && this.state.statusFilter !== 'all') await this.load(date);
         } catch (error) {
             this.notification.add(error.cause?.message || error.message || "Unable to refresh attendance.", {
                 type: "danger",
             });
         }
+    }
+
+    applyEmployeeRefresh(employee, data, cardSequence) {
+        const rows = this.state.data.daily_attendance;
+        const updatedEmployee = data.daily_attendance.find((item) => item.id === employee.id);
+        if (updatedEmployee) {
+            Object.assign(employee, updatedEmployee);
+        } else if (data.card_refresh) {
+            const index = rows.findIndex((item) => item.id === employee.id);
+            if (index >= 0) {
+                rows.splice(index, 1);
+                // The removed row occupied a position in the loaded prefix.
+                this.state.nextOffset = Math.max(0, this.state.nextOffset - 1);
+            }
+        }
+        if (!cardSequence || cardSequence > this.appliedCardRefreshSequence) {
+            this.state.data.metrics = data.metrics;
+            this.state.data.departments = data.departments;
+            this.state.data.shifts = data.shifts;
+            if (cardSequence) this.appliedCardRefreshSequence = cardSequence;
+            if (data.card_refresh) this.state.totalRows = data.card_refresh.total;
+        }
+        if (data.card_refresh) this.state.hasMore = this.state.nextOffset < this.state.totalRows;
     }
 
     showDailyAttendance() {
