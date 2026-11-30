@@ -100,6 +100,30 @@ class TestDashboardReadScope(TransactionCase):
         self.assertEqual(row()['fine_hours'], round(10 / 60, 2))
         self.assertNotIn('_bambus_dashboard_read_scope', self.service.env.context)
 
+    def test_card_refresh_recomputes_only_selected_employee_with_date_wide_totals(self):
+        baseline = self.read()
+        employee = self.people[0]
+        self.template.late_grace_minutes = 0
+        overtime_model = type(self.env['hr.attendance.overtime'])
+        original = overtime_model.bambus_recompute_range
+        recomputed = []
+
+        def capture(records, employee_ids, date_start, date_end):
+            recomputed.extend(employee_ids)
+            return original(records, employee_ids, date_start, date_end)
+
+        with patch.object(overtime_model, 'bambus_recompute_range', capture):
+            refresh = self.service.get_attendance_dashboard(
+                self.day, offset=0, limit=1, employee_filter_id=employee.id, refresh_employee_only=True,
+            )
+
+        self.assertEqual(recomputed, [employee.id])
+        self.assertEqual([row['id'] for row in refresh['daily_attendance']], [employee.id])
+        self.assertEqual(refresh['daily_attendance'][0]['fine_hours'], .1)
+        self.assertEqual(refresh['metrics']['total'], baseline['metrics']['total'])
+        self.assertEqual(refresh['metrics']['fine_review_count'], baseline['metrics']['fine_review_count'])
+        self.assertEqual(refresh['metrics']['fine'], round(baseline['metrics']['fine'] + .08, 2))
+
     def test_outside_scope_uses_normal_historical_contract_resolution(self):
         employee = self.people[0]
         next_day = self.day + timedelta(days=1)

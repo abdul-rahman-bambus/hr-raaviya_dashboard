@@ -1,5 +1,12 @@
 # Bambus HR Daily Ops
 
+## Save from a Daily Attendance card
+
+Upgrade **Daily Ops 18.0.1.113.0** and reload the browser. With the All attendance
+filter selected, a card save refreshes that employee's row and the company-wide
+totals. The refresh recalculates detection for the saved employee and uses stored
+values for the other employees. Switching dates refreshes detection for the roster.
+
 ## Daily Attendance cards without photos
 
 Upgrade **Daily Ops 18.0.1.112.0** and reload the browser to test daily loading

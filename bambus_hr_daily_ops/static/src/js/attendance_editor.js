@@ -16,6 +16,8 @@ export class AttendanceEditor extends AttendanceDashboard {
         this.state.adjustment = null;
         this.state.timingAdjustment = null;
         this.state.paidDayDecision = null;
+        this.cardRefreshSequence = 0;
+        this.appliedCardRefreshSequence = 0;
     }
 
     openPaidDayDecision(employee) {
@@ -36,7 +38,7 @@ export class AttendanceEditor extends AttendanceDashboard {
         form.saving = true;
         this.state.savingIds[form.employee.id] = true;
         try {
-            const data = await this.orm.call("bambus.attendance.dashboard", "set_dashboard_paid_day", [
+            const data = await this.orm.silent.call("bambus.attendance.dashboard", "set_dashboard_paid_day", [
                 form.employee.id, form.date, form.employee.paid_day_kind, form.action, form.reason.trim(),
             ], {compact_response: this.state.serverPaging});
             const updated = data.daily_attendance.find(item => item.id === form.employee.id);
@@ -210,7 +212,7 @@ export class AttendanceEditor extends AttendanceDashboard {
         }
         this.state.savingIds[employee.id] = true;
         try {
-            await this.orm.call(
+            await this.orm.silent.call(
                 "bambus.attendance.dashboard",
                 "revoke_dashboard_status",
                 [employee.id, this.state.data.date, status]
@@ -258,26 +260,34 @@ export class AttendanceEditor extends AttendanceDashboard {
     }
 
     async syncEmployee(employee, date = this.state.data.date, afterReview = false) {
-        if (afterReview && this.state.serverPaging) {
+        const focusedRefresh = this.state.serverPaging && this.state.statusFilter === "all";
+        if (afterReview && this.state.serverPaging && !focusedRefresh) {
             if (date === this.state.selectedDate) await this.load(date, {afterReview: true});
             return;
         }
         const sequence = this.loadSequence;
+        const cardSequence = focusedRefresh ? ++this.cardRefreshSequence : 0;
         try {
             const data = await this.orm.silent.call(
                 "bambus.attendance.dashboard",
                 "get_attendance_dashboard",
                 [],
-                {selected_date: date, ...(this.state.serverPaging ? {offset:0,limit:1,employee_filter_id:employee.id} : {})}
+                {selected_date: date, ...(this.state.serverPaging ? {
+                    offset: 0, limit: 1, employee_filter_id: employee.id,
+                    ...(focusedRefresh ? {refresh_employee_only: true} : {}),
+                } : {})}
             );
             if (sequence !== this.loadSequence || date !== this.state.selectedDate) return;
             const updatedEmployee = data.daily_attendance.find((item) => item.id === employee.id);
             if (updatedEmployee) {
                 Object.assign(employee, updatedEmployee);
             }
-            this.state.data.metrics = data.metrics;
-            this.state.data.departments = data.departments;
-            this.state.data.shifts = data.shifts;
+            if (!focusedRefresh || cardSequence > this.appliedCardRefreshSequence) {
+                this.state.data.metrics = data.metrics;
+                this.state.data.departments = data.departments;
+                this.state.data.shifts = data.shifts;
+                if (focusedRefresh) this.appliedCardRefreshSequence = cardSequence;
+            }
             if (afterReview && ["overtime", "fine", "overtime_review", "fine_review"].includes(this.state.statusFilter)) {
                 const pendingOT = data.metrics.overtime_review_count === undefined ? data.daily_attendance.some(row => row.overtime_review_pending) : Boolean(data.metrics.overtime_review_count);
                 const pendingFine = data.metrics.fine_review_count === undefined ? data.daily_attendance.some(row => row.fine_review_pending) : Boolean(data.metrics.fine_review_count);
@@ -421,12 +431,14 @@ export class AttendanceEditor extends AttendanceDashboard {
             return;
         }
         adjustment.saving = true;
+        const employee = adjustment.employeeRecord;
+        this.state.savingIds[employee.id] = true;
         try {
             if (adjustment.adjustment === "review") {
-                await this.orm.call("bambus.attendance.dashboard", "save_dashboard_review",
+                await this.orm.silent.call("bambus.attendance.dashboard", "save_dashboard_review",
                     [adjustment.wizard_id, adjustment.items]);
             } else {
-                await this.orm.call(
+                await this.orm.silent.call(
                     "bambus.attendance.dashboard",
                     "save_dashboard_adjustment",
                     [adjustment.wizard_id, adjustment.adjustment, {
@@ -437,7 +449,6 @@ export class AttendanceEditor extends AttendanceDashboard {
                     }]
                 );
             }
-            const employee = adjustment.employeeRecord;
             this.state.adjustment = null;
             this.notification.add(
                 `${adjustment.adjustment === "review" ? "Attendance adjustments" : adjustment.adjustment === "overtime" ? "Overtime" : (adjustment.adjustment === "hourly_pay" ? "Hourly pay" : "Late / fine")} saved for ${adjustment.employee}.`,
@@ -447,6 +458,8 @@ export class AttendanceEditor extends AttendanceDashboard {
         } catch (error) {
             adjustment.saving = false;
             this.notification.add(error.cause?.message || error.message || "Unable to save attendance update.", { type: "danger" });
+        } finally {
+            this.state.savingIds[employee.id] = false;
         }
     }
 
@@ -456,7 +469,7 @@ export class AttendanceEditor extends AttendanceDashboard {
         }
         this.state.savingIds[employee.id] = true;
         try {
-            const result = await this.orm.call(
+            const result = await this.orm.silent.call(
                 "bambus.attendance.dashboard",
                 "update_dashboard_attendance",
                 [employee.id, this.state.data.date, {
