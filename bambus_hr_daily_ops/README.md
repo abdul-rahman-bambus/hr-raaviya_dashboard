@@ -1,5 +1,10 @@
 # Bambus HR Daily Ops
 
+## Daily Attendance cards without photos
+
+Upgrade **Daily Ops 18.0.1.112.0** and reload the browser to test daily loading
+without employee thumbnails. The Logs dialog still opens punch photos on demand.
+
 ## Attendance lookups with long punch history
 
 Upgrade **Attendance OT/Fine 18.0.3.40.0** and **Daily Ops 18.0.1.111.0**.

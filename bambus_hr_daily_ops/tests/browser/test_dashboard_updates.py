@@ -175,48 +175,27 @@ class DashboardUpdates(unittest.TestCase):
         self.tick()
         self.assertEqual(self.page.locator('.o_bae_employee').count(), 25)
 
-    def test_employee_photos_do_not_block_cards_or_load_unrendered_pages(self):
-        self.page.add_style_tag(path=str(ROOT / 'css/attendance_dashboard.css'))
-        # Keep thumbnail requests pending: cards and actions must remain usable.
-        pending_photos = []
-        self.page.route('http://dashboard.test/web/image/**', lambda route: pending_photos.append(route))
+    def test_daily_attendance_omits_card_photos_and_keeps_photos_in_logs(self):
+        photos = []
+        self.page.on('request', lambda request: photos.append(request.url) if '/web/image/' in request.url else None)
         self.mount('AttendanceEditor', "dailyData('2026-10-07')")
-        photos = self.page.locator('.o_bae_employee_photo')
-        self.assertEqual(photos.count(), 25)
-        self.page.locator('#o_bae_page_size').select_option('10')
+        self.assertEqual(self.page.locator('.o_bae_employee').count(), 25)
+        self.assertEqual(self.page.locator('.o_bae_employee img').count(), 0)
+        self.page.get_by_title('Next day').click()
+        self.page.evaluate("""() => {
+            const data = dailyData('2026-10-08');
+            data.daily_attendance[0].logs = [{
+                id: '1-in', type: 'check_in', label: 'Punched In',
+                image_url: '/web/image/hr.attendance/1/recognized_face_checkin',
+            }];
+            requests[1].resolve(data);
+        }""")
         self.tick()
-        self.assertEqual(photos.count(), 10)
-        self.assertFalse(self.page.evaluate('component.state.loading'))
-        photo = photos.first
-        self.assertEqual(photo.get_attribute('src'), '/web/image/hr.employee/1/avatar_128')
-        self.assertEqual(photo.get_attribute('loading'), 'lazy')
-        self.assertEqual(photo.get_attribute('decoding'), 'async')
-        self.assertEqual(photo.get_attribute('alt'), 'Employee 1 photo')
-        self.assertEqual(photo.bounding_box()['width'], 56)
-        self.assertEqual(photo.bounding_box()['height'], 56)
-        card_before = self.page.locator('.o_bae_employee').first.bounding_box()
-        photo.hover()
-        self.page.wait_for_function("document.querySelector('.o_bae_employee_photo').getBoundingClientRect().width > 125")
-        self.assertAlmostEqual(photo.bounding_box()['width'], 126, delta=1)
-        self.assertEqual(self.page.locator('.o_bae_employee').first.bounding_box(), card_before)
-        self.page.mouse.move(0, 0)
-        self.page.wait_for_function("document.querySelector('.o_bae_employee_photo').getBoundingClientRect().width < 57")
-        # Tab focus exposes the same preview without a mouse.
-        self.page.get_by_placeholder('Search Staff by Name, Department or Schedule').focus()
-        self.page.keyboard.press('Tab')
-        self.page.keyboard.press('Tab')
-        self.assertEqual(photo.evaluate('(node) => node === document.activeElement'), True)
-        self.page.wait_for_function("document.querySelector('.o_bae_employee_photo').getBoundingClientRect().width > 125")
-        photo.evaluate('(node) => node.blur()')
-        self.assertEqual(self.page.evaluate('requests.length'), 1)
-        self.page.get_by_placeholder('Search Staff by Name, Department or Schedule').fill('Employee 25')
-        self.tick()
-        self.assertEqual(photos.count(), 1)
-        self.assertEqual(photos.first.get_attribute('src'), '/web/image/hr.employee/25/avatar_128')
-        self.assertEqual(self.page.locator('.o_bae_employee').count(), 1)
-        self.assertEqual(self.page.evaluate('requests.length'), 1)
-        for route in pending_photos:
-            route.abort()
+        self.assertEqual(self.page.locator('.o_bae_employee img').count(), 0)
+        self.assertEqual(photos, [])
+        self.page.get_by_role('button', name='Logs').first.click()
+        photo = self.page.locator('.o_bea_log img')
+        self.assertEqual(photo.get_attribute('src'), '/web/image/hr.attendance/1/recognized_face_checkin')
 
     def test_zero_correction_stays_visible_in_fine_filter_and_explains_re_review(self):
         self.mount('AttendanceEditor', "(() => { const data = dailyData('2026-10-07'); "

@@ -1,5 +1,16 @@
 # Attendance Automation Test Checklist
 
+## Daily Attendance cards without photos — 18.0.1.112.0
+
+- **32 Chromium component tests** passed, including the photo-free cards and
+  punch images opened from Logs.
+- Installed Odoo with a 36-employee fixture requested 12 employee photos on
+  initial opening with cards and zero with photo-free cards. Neither build
+  requested more employee photos when switching between dates in this fixture.
+- Median date switching was 141 ms with card photos and 159 ms without them.
+  Combined approval completed in both builds. This local test showed no
+  loading improvement from removing the photos.
+
 ## Attendance history performance — 18.0.1.111.0
 
 - On a local 120-employee fixture with about 240,000 historical punches, median
