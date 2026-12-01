@@ -151,7 +151,7 @@ class AttendanceDashboard(models.AbstractModel):
         if paged and (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100):
             raise ValidationError(_('Invalid attendance batch. Use an offset of zero or greater and a limit from 1 to 100.'))
         valid_filters = {'all', 'present', 'absent', 'halfday', 'leave', 'not_marked',
-                         'overtime', 'fine', 'overtime_review', 'fine_review',
+                         'overtime', 'fine', 'overtime_review', 'fine_review', 'approvals',
                          'paid_weekly_off', 'unpaid_weekly_off', 'paid_public_holiday', 'unpaid_public_holiday'}
         if status_filter not in valid_filters:
             raise ValidationError(_('Invalid attendance filter.'))
@@ -376,15 +376,21 @@ class AttendanceDashboard(models.AbstractModel):
 
         overtime_review_count = sum(row['overtime_review_pending'] for row in adjustments_by_employee.values())
         fine_review_count = sum(row['fine_review_pending'] for row in adjustments_by_employee.values())
+        approval_review_count = sum(
+            row['overtime_review_pending'] or row['fine_review_pending']
+            for row in adjustments_by_employee.values()
+        )
         reload_review_filter = False
-        if after_review and status_filter in ('overtime', 'fine', 'overtime_review', 'fine_review'):
-            pending = overtime_review_count if status_filter.startswith('overtime') else fine_review_count
+        if after_review and status_filter in ('overtime', 'fine', 'overtime_review', 'fine_review', 'approvals'):
+            pending = (approval_review_count if status_filter == 'approvals' else
+                       overtime_review_count if status_filter.startswith('overtime') else fine_review_count)
             if not pending and refresh_employee_id:
                 # Confirm that the queue is really empty with a fresh date-wide
                 # detection pass before we navigate away from this filter.
                 reload_review_filter = True
             elif not pending:
-                status_filter = ('overtime_review' if overtime_review_count else
+                status_filter = ('all' if status_filter == 'approvals' else
+                                 'overtime_review' if overtime_review_count else
                                  'fine_review' if fine_review_count else 'all')
 
         def employee_matches(employee):
@@ -403,6 +409,7 @@ class AttendanceDashboard(models.AbstractModel):
                 status = review.status
             adjustment = adjustments_by_employee[employee_id]
             matches_status = (status_filter == 'all' or status_filter == status or
+                (status_filter == 'approvals' and (adjustment['fine_review_pending'] or adjustment['overtime_review_pending'])) or
                 (status_filter in ('fine', 'overtime') and (adjustment[status_filter + '_hours'] > 0 or adjustment[status_filter + '_review_pending'])) or
                 (status_filter in ('fine_review', 'overtime_review') and adjustment[status_filter + '_pending']))
             if not query:
@@ -696,6 +703,7 @@ class AttendanceDashboard(models.AbstractModel):
                 "fine": round(sum(round(value['fine_hours'], 2) for value in adjustments_by_employee.values()), 2),
                 "overtime_review_count": overtime_review_count,
                 "fine_review_count": fine_review_count,
+                "approval_review_count": approval_review_count,
                 "fine_amount": round(fine_amount, 2),
                 "on_duty": 0,
                 "upcoming_on_duty": 0,

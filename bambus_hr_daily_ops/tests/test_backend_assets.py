@@ -39,9 +39,9 @@ class TestBackendAssets(TransactionCase):
         self.assertIn('t-att-disabled="!employee.overtime_enabled"', editor_template)
         self.assertIn("openTimingAdjustment(employee)", editor_template)
         self.assertIn("Update Punch Times", editor_template)
-        self.assertIn("overtime_review_count", editor_template)
-        self.assertIn("fine_review_count", editor_template)
-        self.assertIn("openReviewMetric", editor_template)
+        self.assertIn("approval_review_count", editor_template)
+        self.assertIn('value="approvals"', editor_template)
+        self.assertIn("openApprovals", editor_template)
         self.assertIn("post_break_grace_minutes", (
             module_root / "views/attendance_automation_template_views.xml"
         ).read_text(encoding="utf-8"))
@@ -49,8 +49,7 @@ class TestBackendAssets(TransactionCase):
         dashboard_source = (
             module_root / "static/src/js/attendance_dashboard.js"
         ).read_text(encoding="utf-8")
-        self.assertIn('this.state.statusFilter === "overtime_review"', dashboard_source)
-        self.assertIn('this.state.statusFilter === "fine_review"', dashboard_source)
+        self.assertIn('this.state.statusFilter === "approvals"', dashboard_source)
         self.assertIn('}h ${String(minutes % 60).padStart(2, "0")}m`', dashboard_source)
 
         payslip_tree = ElementTree.parse(

@@ -493,6 +493,35 @@ class DashboardUpdates(unittest.TestCase):
         self.page.wait_for_function('requests.length === 6')
         self.assertEqual(self.page.evaluate('requests[5].args[3].offset'), 24)
 
+    def test_combined_approval_filter_and_per_action_approved_colors(self):
+        self.page.add_style_tag(path=str(ROOT / 'css/attendance_dashboard.css'))
+        self.mount('AttendanceEditor', """({...dailyData('2026-10-07'),
+            metrics: {approval_review_count: 3},
+            daily_attendance: [
+                {...employee(1), fine_review_state: 'approved', overtime_review_pending: true},
+                {...employee(2), overtime_review_state: 'approved', fine_review_pending: true},
+                {...employee(3), fine_review_pending: true, overtime_review_pending: true},
+                {...employee(4), fine_review_state: 'approved', overtime_review_state: 'approved'},
+            ]})""")
+        cards = self.page.locator('.o_bae_employee')
+        fine = cards.nth(0).get_by_title('Review late / fine')
+        overtime = cards.nth(1).get_by_title('Review overtime')
+        self.assertIn('Approved', fine.inner_text())
+        self.assertIn('Approved', overtime.inner_text())
+        self.assertEqual(fine.evaluate('(button) => getComputedStyle(button).backgroundColor'), 'rgb(133, 35, 42)')
+        self.assertEqual(overtime.evaluate('(button) => getComputedStyle(button).backgroundColor'), 'rgb(32, 60, 102)')
+        self.assertEqual(cards.nth(2).get_by_text('Approved').count(), 0)
+
+        dropdown = self.page.locator('.o_bad_filter_control select')
+        self.assertEqual(dropdown.locator("option[value='approvals']").inner_text(), 'Late & OT Approvals')
+        self.assertEqual(dropdown.locator("option[value='fine_review'], option[value='overtime_review']").count(), 0)
+        self.page.get_by_role('button', name='3 to review').click()
+        self.tick()
+        self.assertEqual(dropdown.input_value(), 'approvals')
+        self.assertEqual(cards.count(), 3)
+        self.assertEqual(self.page.get_by_text('Employee 3', exact=True).count(), 1)
+        self.assertEqual(self.page.get_by_text('Employee 4', exact=True).count(), 0)
+
     def test_last_paged_approval_rechecks_date_before_switching_filter(self):
         self.mount('AttendanceEditor', """Object.assign(dailyData('2026-10-07'),
             {paging: {total: 25, next_offset: 25, has_more: false}})""")

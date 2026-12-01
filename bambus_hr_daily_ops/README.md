@@ -1,5 +1,12 @@
 # Bambus HR Daily Ops
 
+## Late & OT Approvals
+
+In **Daily Ops 18.0.1.115.0**, the Late & OT Approvals filter shows each employee
+with a pending Late / Fine or Overtime decision once. The card marks approved
+Late / Fine in dark red and approved Overtime in dark blue, with an Approved
+label on the relevant action. Approvals still refresh the saved card in place.
+
 ## Save from a filtered Daily Attendance card
 
 Upgrade **Daily Ops 18.0.1.114.0** and reload the browser. A save under Late / Fine,

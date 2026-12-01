@@ -9,6 +9,9 @@ export class AttendanceEditor extends AttendanceDashboard {
 
     setup() {
         super.setup();
+        if (["overtime", "fine", "overtime_review", "fine_review"].includes(this.state.statusFilter)) {
+            this.state.statusFilter = "approvals";
+        }
         this.state.pageSize = 50;
         this.notification = useService("notification");
         this.state.savingIds = {};
@@ -18,6 +21,12 @@ export class AttendanceEditor extends AttendanceDashboard {
         this.state.paidDayDecision = null;
         this.cardRefreshSequence = 0;
         this.appliedCardRefreshSequence = 0;
+    }
+
+    openApprovals() {
+        this.state.statusFilter = "approvals";
+        this.state.currentPage = 1;
+        this.queueFilteredLoad();
     }
 
     openPaidDayDecision(employee) {
@@ -280,12 +289,15 @@ export class AttendanceEditor extends AttendanceDashboard {
                 }
                 return;
             }
-            if (afterReview && ["overtime", "fine", "overtime_review", "fine_review"].includes(this.state.statusFilter)) {
+            if (afterReview && ["overtime", "fine", "overtime_review", "fine_review", "approvals"].includes(this.state.statusFilter)) {
                 const pendingOT = data.metrics.overtime_review_count === undefined ? data.daily_attendance.some(row => row.overtime_review_pending) : Boolean(data.metrics.overtime_review_count);
                 const pendingFine = data.metrics.fine_review_count === undefined ? data.daily_attendance.some(row => row.fine_review_pending) : Boolean(data.metrics.fine_review_count);
-                const activePending = this.state.statusFilter.startsWith("overtime") ? pendingOT : pendingFine;
+                const combined = this.state.statusFilter === "approvals";
+                const activePending = combined ? pendingOT || pendingFine :
+                    this.state.statusFilter.startsWith("overtime") ? pendingOT : pendingFine;
                 if (!activePending) {
-                    this.state.statusFilter = pendingOT ? "overtime_review" : pendingFine ? "fine_review" : "all";
+                    this.state.statusFilter = combined ? "all" :
+                        pendingOT ? "overtime_review" : pendingFine ? "fine_review" : "all";
                     this.state.currentPage = 1;
                 }
             }

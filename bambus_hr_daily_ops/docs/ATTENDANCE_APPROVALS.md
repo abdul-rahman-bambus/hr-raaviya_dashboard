@@ -1,5 +1,10 @@
 # Attendance approvals and weekly-off pay
 
+With **Daily Ops 18.0.1.115.0**, **Late & OT Approvals** shows one card per
+employee with either item pending. A card remains in the queue until both items
+are resolved. Approved actions are labeled **Approved**, in dark red for
+Late / Fine and dark blue for Overtime.
+
 Daily Ops **18.0.1.114.0** refreshes the saved card and totals within the active
 filter. A card whose updated values no longer match drops out. When the active
 review type appears complete, the dashboard checks the whole selected date

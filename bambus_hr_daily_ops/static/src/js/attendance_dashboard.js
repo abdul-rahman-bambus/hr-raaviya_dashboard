@@ -183,6 +183,7 @@ export class AttendanceDashboard extends Component {
         return (this.state.data?.daily_attendance || []).filter((employee) => {
             if (this.state.employeeFilterId && employee.id !== this.state.employeeFilterId) return false;
             const matchesStatus = this.state.statusFilter === "all" ||
+                (this.state.statusFilter === "approvals" && (employee.fine_review_pending || employee.overtime_review_pending)) ||
                 (this.state.statusFilter === "overtime" && (employee.overtime_hours > 0 || employee.overtime_review_pending)) ||
                 (this.state.statusFilter === "fine" && (employee.fine_hours > 0 || employee.fine_review_pending)) ||
                 (this.state.statusFilter === "overtime_review" && employee.overtime_review_pending) ||

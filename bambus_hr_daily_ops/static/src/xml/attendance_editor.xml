@@ -19,12 +19,21 @@
       </div>
       <t t-if="state.data">
         <div class="o_bad_metrics o_bad_editor_metrics">
-          <t t-foreach="[['total','All Staff','fa-users'],['present','Present','fa-check-circle'],['absent','Absent','fa-times-circle'],['halfday','Half Day','fa-adjust'],['leave','On Leave','fa-plane'],['punched_in','Punched In','fa-sign-in'],['punched_out','Punched Out','fa-sign-out'],['overtime','Overtime Hours','fa-clock-o','hours','overtime_review_count'],['fine','Late / Fine Hours','fa-money','hours','fine_review_count'] ]" t-as="metric" t-key="metric[0]">
-            <div t-att-class="'o_bad_metric ' + (['overtime', 'fine'].includes(metric[0]) ? 'o_bad_metric_action' : '')" t-on-click="() => this.openMetric(metric[0])"><i t-att-class="'fa ' + metric[2]"/><div><span t-esc="metric[1]"/><strong t-esc="metricValue(metric)"/><button t-if="metric[4] &amp;&amp; state.data.metrics[metric[4]]" type="button" class="o_bad_review_count" t-on-click.stop="() => this.openReviewMetric(metric[0])" t-att-title="'Show ' + state.data.metrics[metric[4]] + ' entries awaiting HR review'"><t t-esc="state.data.metrics[metric[4]]"/> to review</button></div></div>
+          <t t-foreach="[['total','All Staff','fa-users'],['present','Present','fa-check-circle'],['absent','Absent','fa-times-circle'],['halfday','Half Day','fa-adjust'],['leave','On Leave','fa-plane'],['punched_in','Punched In','fa-sign-in'],['punched_out','Punched Out','fa-sign-out'],['overtime','Overtime Hours','fa-clock-o','hours'],['fine','Late / Fine Hours','fa-money','hours'] ]" t-as="metric" t-key="metric[0]">
+            <div class="o_bad_metric">
+              <i t-att-class="'fa ' + metric[2]"/>
+              <div><span t-esc="metric[1]"/><strong t-esc="metricValue(metric)"/></div>
+            </div>
           </t>
         </div>
         <section class="o_bae_entry">
-          <div class="o_bae_filters"><div class="o_bad_dashboard_search"><i class="fa fa-search"/><input type="search" placeholder="Search Staff by Name, Department or Schedule" t-att-value="state.query" t-on-input="updateQuery"/></div><label class="o_bad_filter_control"><i class="fa fa-filter"/><select t-att-value="state.statusFilter" t-on-change="updateStatusFilter"><option value="all">Filter</option><option value="present">Present</option><option value="absent">Absent</option><option value="not_marked">Not Marked</option><option value="paid_weekly_off">Paid Weekly Off</option><option value="paid_public_holiday">Paid Public Holiday</option><option value="unpaid_weekly_off">Unpaid Weekly Off</option><option value="unpaid_public_holiday">Unpaid Public Holiday</option><option value="halfday">Half Day</option><option value="leave">Leave</option><option value="overtime">Overtime</option><option value="overtime_review">OT To Review</option><option value="fine">Late / Fine</option><option value="fine_review">Fine To Review</option></select></label></div>
+          <div class="o_bae_filters"><div class="o_bad_dashboard_search"><i class="fa fa-search"/><input type="search" placeholder="Search Staff by Name, Department or Schedule" t-att-value="state.query" t-on-input="updateQuery"/></div><label class="o_bad_filter_control"><i class="fa fa-filter"/><select t-att-value="state.statusFilter" t-on-change="updateStatusFilter"><option value="all">Filter</option><option value="present">Present</option><option value="absent">Absent</option><option value="not_marked">Not Marked</option><option value="paid_weekly_off">Paid Weekly Off</option><option value="paid_public_holiday">Paid Public Holiday</option><option value="unpaid_weekly_off">Unpaid Weekly Off</option><option value="unpaid_public_holiday">Unpaid Public Holiday</option><option value="halfday">Half Day</option><option value="leave">Leave</option><option value="approvals">Late &amp; OT Approvals</option></select></label>
+            <button t-if="state.data.metrics.approval_review_count" type="button"
+                    class="o_bad_review_count o_bae_approval_count" t-on-click="openApprovals"
+                    title="Open Late &amp; OT Approvals">
+              <t t-esc="state.data.metrics.approval_review_count"/> to review
+            </button>
+          </div>
           <div class="o_bae_group" t-foreach="dailyGroups" t-as="group" t-key="group.id">
             <button t-if="group.name" type="button" class="o_bae_group_title" t-on-click="() => this.toggleContractType(group.id)"><i t-att-class="'fa ' + (isContractTypeCollapsed(group.id) ? 'fa-chevron-right' : 'fa-chevron-down')"/><span t-esc="group.name"/><span><t t-esc="group.employees.length"/></span></button>
             <t t-if="!isContractTypeCollapsed(group.id)"><article t-foreach="group.employees" t-as="employee" t-key="employee.id" t-att-class="'o_bae_employee ' + (isSaving(employee.id) ? 'o_bad_row_saving' : '')">
@@ -33,8 +42,18 @@
                 <div t-att-class="'o_bae_action present ' + (employee.status === 'present' ? 'active' : '')"><button type="button" t-on-click="() => this.setStatus(employee, 'present')"><b>P</b><span>Present</span></button><div t-if="!employee.is_hourly"><input type="time" title="Punch In" t-att-value="employee.check_in_value" t-on-change="(ev) => this.updateEmployeeField(employee, 'check_in_value', ev)"/><i class="fa fa-long-arrow-right"/><input type="time" title="Punch Out" t-att-value="employee.check_out_value" t-on-change="(ev) => this.updateEmployeeField(employee, 'check_out_value', ev)"/></div><div t-else=""><button type="button" t-on-click="() => this.openTimingAdjustment(employee)"><b>PI</b> <t t-esc="employee.check_in || 'Punch In'"/></button><i class="fa fa-long-arrow-right"/><button type="button" t-on-click="() => this.openTimingAdjustment(employee)"><b>PO</b> <t t-esc="employee.check_out || 'Punch Out'"/></button></div></div>
                 <button t-if="!employee.is_hourly" type="button" t-att-class="'o_bae_action halfday ' + (employee.status === 'halfday' || (employee.leave_id &amp;&amp; employee.leave_is_half_day) ? 'active' : '')" t-on-click="() => this.createHalfDayLeave(employee)"><b>HD</b><span t-esc="employee.status === 'halfday' || (employee.leave_id &amp;&amp; employee.leave_is_half_day) ? 'View Half Day Leave' : 'Half Day Leave'"/></button>
                 <button type="button" t-att-class="'o_bae_action absent ' + (employee.status === 'absent' ? 'active' : '')" t-on-click="() => this.toggleAbsent(employee)"><b>A</b><span t-esc="employee.status === 'absent' ? 'Remove Absent' : 'Absent'"/></button>
-                <button type="button" class="o_bae_action fine" t-att-disabled="!employee.fine_enabled" t-on-click="() => this.openAdjustment(employee, 'fine')" title="Review late / fine"><b>F</b><span>Late / Fine</span><strong t-esc="formatHours(employee.fine_hours)"/></button>
-                <button type="button" class="o_bae_action overtime" t-att-disabled="!employee.overtime_enabled" t-on-click="() => this.openAdjustment(employee, 'overtime')" title="Review overtime"><b>OT</b><span>Overtime</span><strong t-esc="formatHours(employee.overtime_hours)"/></button>
+                <button type="button" class="o_bae_action fine"
+                        t-att-class="{'o_bae_approved': employee.fine_review_state === 'approved'}"
+                        t-att-disabled="!employee.fine_enabled" t-on-click="() => this.openAdjustment(employee, 'fine')" title="Review late / fine">
+                  <b>F</b><span>Late / Fine<small t-if="employee.fine_review_state === 'approved'" class="o_bae_approved_label">Approved</small></span>
+                  <strong t-esc="formatHours(employee.fine_hours)"/>
+                </button>
+                <button type="button" class="o_bae_action overtime"
+                        t-att-class="{'o_bae_approved': employee.overtime_review_state === 'approved'}"
+                        t-att-disabled="!employee.overtime_enabled" t-on-click="() => this.openAdjustment(employee, 'overtime')" title="Review overtime">
+                  <b>OT</b><span>Overtime<small t-if="employee.overtime_review_state === 'approved'" class="o_bae_approved_label">Approved</small></span>
+                  <strong t-esc="formatHours(employee.overtime_hours)"/>
+                </button>
                 <button t-if="employee.is_hourly &amp;&amp; employee.hourly_pay_enabled" type="button" class="o_bae_action overtime" t-on-click="() => this.openAdjustment(employee, 'hourly_pay')" title="Review hourly pay"><b>HP</b><span>Hourly Pay</span><strong t-esc="formatHours(employee.hourly_pay_hours)"/></button>
                 <button t-if="!employee.is_hourly" type="button" t-att-class="'o_bae_action leave ' + (employee.status === 'leave' || (employee.leave_id &amp;&amp; !employee.leave_is_half_day) ? 'active' : '')" t-on-click="() => this.toggleLeave(employee)"><b>L</b><span t-esc="employee.status === 'leave' || (employee.leave_id &amp;&amp; !employee.leave_is_half_day) ? 'Remove Leave' : 'Leave'"/></button>
               </fieldset>
