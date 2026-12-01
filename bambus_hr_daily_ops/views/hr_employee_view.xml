@@ -8,7 +8,7 @@
         <field name="arch" type="xml">
             <list string="Employee List" multi_edit="1" sample="1">
                 <field name="active" column_invisible="True"/>
-                <field name="avatar_128" string="" widget="image"
+                <field name="image_128" string="" widget="image" readonly="1"
                        options="{'size': [32, 32]}" width="44"/>
                 <field name="name"/>
                 <field name="barcode" string="Employee ID" optional="show"/>

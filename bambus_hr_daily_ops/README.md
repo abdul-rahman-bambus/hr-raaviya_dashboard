@@ -27,6 +27,13 @@ values for the other employees. Switching dates refreshes detection for the rost
 Upgrade **Daily Ops 18.0.1.112.0** and reload the browser to test daily loading
 without employee thumbnails. The Logs dialog still opens punch photos on demand.
 
+## HRMS employee profile thumbnails — 18.0.1.119.0
+
+The HRMS Employees directory and bulk list use the employee profile thumbnail
+(`image_128`). The directory loads thumbnails lazily and refreshes their URLs
+after an employee record changes. After upgrading Daily Ops, compare a staff
+row with **View Profile**, update the employee photo, then reopen the list.
+
 ## Daily Attendance date loads — 18.0.1.118.0
 
 Date loads reuse the punches already read during recalculation, combine the

@@ -373,6 +373,20 @@ class DashboardUpdates(unittest.TestCase):
         self.assertEqual(self.page.evaluate('component.state.selectedIds'), [1])
         self.assertEqual(self.page.evaluate('component.state.query'), 'Employee')
 
+    def test_employee_list_uses_current_profile_thumbnail(self):
+        self.mount('EmployeeDashboard', """[{id:1, name:"Employee 1",
+            write_date:"2026-12-01 10:11:00"}]""")
+        image = self.page.locator('.o_bed_avatar')
+        self.assertEqual(image.get_attribute('src'),
+                         '/web/image/hr.employee/1/image_128?unique=2026-12-01%2010%3A11%3A00')
+        self.assertEqual(image.get_attribute('loading'), 'lazy')
+        self.page.evaluate('() => { component.load(); }')
+        self.page.evaluate("""requests[1].resolve([{id:1, name:"Employee 1",
+            write_date:"2026-12-01 10:14:00"}])""")
+        self.tick()
+        self.assertEqual(image.get_attribute('src'),
+                         '/web/image/hr.employee/1/image_128?unique=2026-12-01%2010%3A14%3A00')
+
     def test_combined_review_deletes_one_item_and_saves_without_refresh(self):
         self.mount('AttendanceEditor', "dailyData('2026-10-07')")
         self.page.evaluate('''() => {

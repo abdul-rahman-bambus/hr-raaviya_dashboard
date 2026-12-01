@@ -33,7 +33,7 @@ export class EmployeeDashboard extends Component {
             const employees = await this.orm.searchRead(
                 "hr.employee",
                 [["active", "=", true]],
-                ["name", "barcode", "job_id", "department_id", "work_email", "mobile_phone"],
+                ["name", "barcode", "job_id", "department_id", "work_email", "mobile_phone", "write_date"],
                 { order: "name asc" }
             );
             if (sequence === this.loadSequence) {
@@ -94,8 +94,9 @@ export class EmployeeDashboard extends Component {
             this.filteredEmployees.every((employee) => this.state.selectedIds.includes(employee.id));
     }
 
-    avatarUrl(employeeId) {
-        return `/web/image/hr.employee/${employeeId}/avatar_128`;
+    profileThumbnailUrl(employee) {
+        const url = `/web/image/hr.employee/${employee.id}/image_128`;
+        return employee.write_date ? `${url}?unique=${encodeURIComponent(employee.write_date)}` : url;
     }
 
     updateQuery(event) {
