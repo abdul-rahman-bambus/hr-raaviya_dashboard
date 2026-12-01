@@ -61,7 +61,8 @@
             <input class="form-check-input" type="checkbox"
                    t-att-checked="state.selectedIds.includes(employee.id)"
                    t-on-click.stop="() => this.toggleEmployee(employee.id)"/>
-            <img class="o_bed_avatar" t-att-src="avatarUrl(employee.id)" t-att-alt="employee.name"/>
+            <img class="o_bed_avatar" t-att-src="profileThumbnailUrl(employee)" t-att-alt="employee.name"
+                 loading="lazy" decoding="async"/>
             <div class="o_bed_identity">
               <strong t-esc="employee.name"/>
               <small t-if="employee.job_id" t-esc="employee.job_id[1]"/>
