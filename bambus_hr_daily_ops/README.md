@@ -27,6 +27,18 @@ values for the other employees. Switching dates refreshes detection for the rost
 Upgrade **Daily Ops 18.0.1.112.0** and reload the browser to test daily loading
 without employee thumbnails. The Logs dialog still opens punch photos on demand.
 
+## Daily Attendance date loads — 18.0.1.118.0
+
+Date loads reuse the punches already read during recalculation, combine the
+date's leave reads, and count upcoming leave by employee. Paid-day decisions
+and visible punch photo sizes are batched for the current request. Each date
+load still reads current policy, punches, and approvals. Open **Logs** to
+view the original punch photos as usual.
+
+Upgrade **Bambus HR Daily Ops** on a test database, restart Odoo, and switch
+between dates with attendance, approved Fine or OT, and paid days. Confirm
+that the totals, approval filter, and punch logs reflect the selected date.
+
 ## Attendance lookups with long punch history
 
 Upgrade **Attendance OT/Fine 18.0.3.40.0** and **Daily Ops 18.0.1.111.0**.
