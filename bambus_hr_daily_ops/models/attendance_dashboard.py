@@ -195,9 +195,8 @@ class AttendanceDashboard(models.AbstractModel):
             ("check_in", ">=", fields.Datetime.to_string(utc_start)),
             ("check_in", "<", fields.Datetime.to_string(utc_end)),
         ])
-        # Full date reads pick up policy-only edits across the roster. After a
-        # card save, recompute that employee and use the other employees' saved
-        # detection and review values for the date-wide totals.
+        # Date-wide reads pick up policy-only edits. A card refresh recalculates
+        # the saved employee and uses the saved detection for the rest.
         detected_attendances = (
             attendances.filtered(lambda punch: punch.employee_id.id == detection_employee_id)
             if detection_employee_id else attendances
@@ -206,31 +205,22 @@ class AttendanceDashboard(models.AbstractModel):
             self.env["hr.attendance.overtime"].sudo().bambus_recompute_range(
                 detected_attendances.employee_id.ids, day, day
             )
-            attendances = self.env["hr.attendance"].search([
-                ("employee_id", "in", employees.ids),
-                ("check_in", ">=", fields.Datetime.to_string(utc_start)),
-                ("check_in", "<", fields.Datetime.to_string(utc_end)),
-            ])
-        leaves = self.env["hr.leave"].search([
-            ("employee_id", "in", employees.ids),
-            ("state", "=", "validate"),
-            ("request_date_from", "<=", day),
-            ("request_date_to", ">=", day),
-        ])
+
         day_leave_requests = self.env["hr.leave"].search([
             ("employee_id", "in", employees.ids),
             ("state", "in", ["confirm", "validate1", "validate"]),
             ("request_date_from", "<=", day),
             ("request_date_to", ">=", day),
         ], order="id desc")
+        leaves = day_leave_requests.filtered(lambda leave: leave.state == "validate")
         leave_by_employee = {}
         for leave in day_leave_requests:
             leave_by_employee.setdefault(leave.employee_id.id, leave)
-        upcoming_leaves = self.env["hr.leave"].search([
+        upcoming_leave_count = len(self.env["hr.leave"]._read_group([
             ("employee_id", "in", employees.ids),
             ("state", "=", "validate"),
             ("request_date_from", ">", day),
-        ])
+        ], ["employee_id"]))
         attendance_employee_ids = set(attendances.employee_id.ids)
         halfday_employee_ids = {
             leave.employee_id.id for leave in leaves
@@ -434,6 +424,14 @@ class AttendanceDashboard(models.AbstractModel):
                 audits_by_employee.setdefault(audit.employee_id.id, []).append(audit)
         paid_decisions = {}
         if include_logs and visible_employees:
+            visible_ids = set(visible_employees.ids)
+            visible_punches = attendances.filtered(lambda punch: punch.employee_id.id in visible_ids)
+            # Load attachment sizes once per field for the displayed batch.
+            # The log still uses the existing photo URL without reading its bytes.
+            visible_punches.with_context(bin_size=True).fetch([
+                field_name for field_name in ("recognized_face_checkin", "recognized_face_checkout")
+                if field_name in visible_punches._fields
+            ])
             paid_decisions = self.env["bambus.attendance.paid.day.decision"].search([
                 ("employee_id", "in", visible_employees.ids), ("date", "=", day),
             ], order="id").grouped(lambda decision: decision.employee_id.id)
@@ -698,7 +696,7 @@ class AttendanceDashboard(models.AbstractModel):
                 "punched_in": len(attendance_employee_ids),
                 "punched_out": len(set(attendances.filtered("check_out").employee_id.ids)),
                 "not_marked": len(unmarked_employee_ids),
-                "upcoming_leaves": len(set(upcoming_leaves.employee_id.ids)),
+                "upcoming_leaves": upcoming_leave_count,
                 "overtime": round(sum(round(value['overtime_hours'], 2) for value in adjustments_by_employee.values()), 2),
                 "fine": round(sum(round(value['fine_hours'], 2) for value in adjustments_by_employee.values()), 2),
                 "overtime_review_count": overtime_review_count,
