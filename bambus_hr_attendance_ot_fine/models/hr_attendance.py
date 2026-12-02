@@ -16,9 +16,13 @@ class HrAttendance(models.Model):
 
     def _recompute_bambus_overtime_hours(self):
         attendances = self.with_context(bambus_scoped_overtime=_SCOPED_OVERTIME)
+        previous_hours = dict(zip(attendances.ids, attendances.mapped("overtime_hours")))
         self.env.add_to_compute(self._fields["overtime_hours"], attendances)
         attendances._recompute_recordset(["overtime_hours"])
-        attendances.modified(["overtime_hours"])
+        # Rechecking the same date must not invalidate payslips whose
+        # attendance overtime did not change.
+        changed = attendances.filtered(lambda attendance: attendance.overtime_hours != previous_hours[attendance.id])
+        changed.modified(["overtime_hours"])
 
     @api.depends("worked_hours")
     def _compute_overtime_hours(self):
