@@ -558,7 +558,9 @@ class DashboardUpdates(unittest.TestCase):
         self.mount_paged_editor()
         self.page.locator('.o_bad_filter_control select').select_option('approvals')
         self.page.wait_for_function('requests.length === 2')
-        self.assertEqual(self.page.evaluate('requests[1].args[3].reuse_detection'), 'approval_filter')
+        self.assertEqual(self.page.evaluate(
+            'requests[1].args[3].context.bambus_reuse_attendance_detection'), 'approval_filter')
+        self.assertFalse(self.page.evaluate("'reuse_detection' in requests[1].args[3]"))
         self.page.evaluate("""requests[1].reject(Object.assign(new Error('Odoo Server Error'), {
             exceptionName: 'odoo.exceptions.ValidationError', data: {message: 'Invalid attendance filter.'},
         }))""")
@@ -567,13 +569,13 @@ class DashboardUpdates(unittest.TestCase):
         self.assertFalse(self.page.evaluate("component.canEditAttendance"))
         self.page.get_by_text('Try Again', exact=True).click()
         self.page.wait_for_function('requests.length === 3')
-        self.assertFalse(self.page.evaluate("'reuse_detection' in requests[2].args[3]"))
+        self.assertFalse(self.page.evaluate("Boolean(requests[2].args[3].context)"))
         self.page.evaluate("requests[2].resolve(pagedData('2026-10-07'))")
         self.tick()
 
         self.page.evaluate('() => { component.moveDate(1); }')
         self.page.wait_for_function('requests.length === 4')
-        self.assertFalse(self.page.evaluate("'reuse_detection' in requests[3].args[3]"))
+        self.assertFalse(self.page.evaluate("Boolean(requests[3].args[3].context)"))
         self.page.evaluate("requests[3].resolve(pagedData('2026-10-08'))")
         self.tick()
 
@@ -855,7 +857,8 @@ class DashboardUpdates(unittest.TestCase):
         self.page.evaluate("window.firstRow = component.state.data.daily_attendance[0]; intersect([{isIntersecting:true}])")
         self.page.wait_for_function('requests.length === 2')
         self.assertEqual(self.page.evaluate('requests[1].args[3].offset'), 25)
-        self.assertTrue(self.page.evaluate('requests[1].args[3].reuse_detection'))
+        self.assertTrue(self.page.evaluate('requests[1].args[3].context.bambus_reuse_attendance_detection'))
+        self.assertFalse(self.page.evaluate("'reuse_detection' in requests[1].args[3]"))
         self.page.evaluate("requests[1].resolve(pagedData('2026-10-07',25))")
         self.page.wait_for_function('component.state.data.daily_attendance.length === 50')
         self.assertTrue(self.page.evaluate('firstRow === component.state.data.daily_attendance[0]'))

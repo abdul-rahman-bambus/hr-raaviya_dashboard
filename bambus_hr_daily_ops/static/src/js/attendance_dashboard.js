@@ -75,7 +75,7 @@ export class AttendanceDashboard extends Component {
                     "get_attendance_dashboard",
                     [],
                     {selected_date: selectedDate, offset: 0, limit: this.batchSize, ...this.serverFilters,
-                        ...(reuseDetection ? {reuse_detection: "approval_filter"} : {}),
+                        ...(reuseDetection ? {context: {bambus_reuse_attendance_detection: "approval_filter"}} : {}),
                         ...(afterReview ? {after_review: true} : {})}
                 );
                 if (!isCurrent()) return;
@@ -130,7 +130,8 @@ export class AttendanceDashboard extends Component {
         this.state.moreError = "";
         try {
             const data = await this.orm.silent.call("bambus.attendance.dashboard", "get_attendance_dashboard", [], {
-                selected_date: date, offset, limit: this.batchSize, reuse_detection: true, ...this.serverFilters,
+                selected_date: date, offset, limit: this.batchSize, ...this.serverFilters,
+                context: {bambus_reuse_attendance_detection: true},
             });
             if (sequence !== this.loadSequence || date !== this.state.selectedDate ||
                 this.dateNavigationLocked || offset !== this.state.nextOffset ||

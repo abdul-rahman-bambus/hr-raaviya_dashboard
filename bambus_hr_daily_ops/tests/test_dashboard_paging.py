@@ -102,7 +102,9 @@ class TestDashboardPaging(TransactionCase):
         self.assertEqual(card['metrics'], first['metrics'])
         overtime = type(self.env['hr.attendance.overtime'])
         with patch.object(overtime, 'bambus_recompute_range', autospec=True) as recompute:
-            continuation = self.read(offset=50, reuse_detection=True)
+            continuation = self.service.with_context(
+                bambus_reuse_attendance_detection=True,
+            ).get_attendance_dashboard('2026-11-12', query='Scroll fixture', offset=50)
             recompute.assert_not_called()
             self.assertEqual(continuation['metrics'], first['metrics'])
             self.assertEqual(continuation['daily_attendance'][-1]['fine_hours'], round(25 / 60, 2))
