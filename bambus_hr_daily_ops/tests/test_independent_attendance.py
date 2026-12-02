@@ -295,6 +295,47 @@ class TestIndependentAttendance(TransactionCase):
         self.row(employee)
         self.assertEqual(sum(punches.mapped('bambus_late_minutes')), 6)
 
+    def test_date_load_only_invalidates_payroll_when_attendance_values_change(self):
+        self.template.write({'late_enabled': True, 'late_grace_minutes': 5})
+        employee, contract = self.person()
+        punches = self.env['hr.attendance'].create([
+            {'employee_id': employee.id, 'check_in': datetime(2026, 10, 22, 9, 51),
+             'check_out': datetime(2026, 10, 22, 14)},
+            {'employee_id': employee.id, 'check_in': datetime(2026, 10, 22, 14, 45),
+             'check_out': datetime(2026, 10, 22, 20)},
+        ])
+        self.row(employee)
+        slip = self.slip(employee, contract)
+        self.env.flush_all()
+        original_overtime = sum(punches.mapped('overtime_hours'))
+        self.assertGreater(original_overtime, 0)
+
+        payslip_model = type(slip)
+        compute = payslip_model._compute_all_stats
+        computed = []
+
+        def capture(records):
+            computed.extend(records.ids)
+            return compute(records)
+
+        with patch.object(payslip_model, '_compute_all_stats', capture):
+            self.row(employee)
+            self.env.flush_all()
+            self.assertNotIn(slip.id, computed)
+
+            self.template.late_grace_minutes = 0
+            self.row(employee)
+            self.env.flush_all()
+            self.assertIn(slip.id, computed)
+            self.assertEqual(sum(punches.mapped('overtime_hours')), original_overtime)
+
+            computed.clear()
+            self.template.overtime_enabled = False
+            self.row(employee)
+            self.env.flush_all()
+            self.assertIn(slip.id, computed)
+            self.assertEqual(sum(punches.mapped('overtime_hours')), 0)
+
     def test_dashboard_photo_links_do_not_read_filestore_binary(self):
         import base64
         import io

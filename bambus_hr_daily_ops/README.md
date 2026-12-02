@@ -34,6 +34,17 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Date navigation and unchanged payroll totals
+
+**Attendance OT/Fine 18.0.3.43.0** only invalidates dependent payslip
+calculations when overtime changes. Actual changes to detected fines, late
+minutes, early exits, and gaps are tracked by their own dependencies.
+Existing attendance approvals and payroll calculations use the same values.
+
+Upgrade Attendance OT/Fine on the test database and compare repeated date
+switches with the server log. Test that a real punch or policy change still
+updates attendance statistics and that approvals retain their usual checks.
+
 ## Attendance loading compatibility — 18.0.1.124.0
 
 The dashboard sends its saved-detection hint through Odoo's RPC context.
