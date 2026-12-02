@@ -122,7 +122,7 @@ export class AttendanceDashboard extends Component {
         this.state.moreError = "";
         try {
             const data = await this.orm.silent.call("bambus.attendance.dashboard", "get_attendance_dashboard", [], {
-                selected_date: date, offset, limit: this.batchSize, ...this.serverFilters,
+                selected_date: date, offset, limit: this.batchSize, reuse_detection: true, ...this.serverFilters,
             });
             if (sequence !== this.loadSequence || date !== this.state.selectedDate ||
                 this.dateNavigationLocked || offset !== this.state.nextOffset ||

@@ -134,7 +134,7 @@ class AttendanceDashboard(models.AbstractModel):
     def get_attendance_dashboard(self, selected_date=None, offset=None, limit=25,
                                  query='', status_filter='all', employee_filter_id=False,
                                  include_logs=True, after_review=False, refresh_employee_only=False,
-                                 refresh_employee_id=False):
+                                 refresh_employee_id=False, reuse_detection=False):
         """Read one day's metrics from employees, attendances and time off."""
         day = fields.Date.to_date(selected_date) if selected_date else fields.Date.context_today(self)
         scope = self.env.context.get('_bambus_dashboard_read_scope')
@@ -145,7 +145,8 @@ class AttendanceDashboard(models.AbstractModel):
                 selected_date=day, offset=offset, limit=limit, query=query,
                 status_filter=status_filter, employee_filter_id=employee_filter_id,
                 include_logs=include_logs, after_review=after_review,
-                refresh_employee_only=refresh_employee_only, refresh_employee_id=refresh_employee_id)
+                refresh_employee_only=refresh_employee_only, refresh_employee_id=refresh_employee_id,
+                reuse_detection=reuse_detection)
         company = self.env.company
         paged = offset is not None
         if paged and (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100):
@@ -201,7 +202,11 @@ class AttendanceDashboard(models.AbstractModel):
             attendances.filtered(lambda punch: punch.employee_id.id == detection_employee_id)
             if detection_employee_id else attendances
         )
-        if detected_attendances:
+        # A continuation page follows a fresh first page. Use stored detection
+        # while scrolling; date, filter, export, and review reads stay fresh.
+        use_saved_detection = reuse_detection is True and paged and offset > 0 and not (
+            detection_employee_id or after_review)
+        if detected_attendances and not use_saved_detection:
             self.env["hr.attendance.overtime"].sudo().bambus_recompute_range(
                 detected_attendances.employee_id.ids, day, day
             )

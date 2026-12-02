@@ -832,6 +832,7 @@ class DashboardUpdates(unittest.TestCase):
         self.page.evaluate("window.firstRow = component.state.data.daily_attendance[0]; intersect([{isIntersecting:true}])")
         self.page.wait_for_function('requests.length === 2')
         self.assertEqual(self.page.evaluate('requests[1].args[3].offset'), 25)
+        self.assertTrue(self.page.evaluate('requests[1].args[3].reuse_detection'))
         self.page.evaluate("requests[1].resolve(pagedData('2026-10-07',25))")
         self.page.wait_for_function('component.state.data.daily_attendance.length === 50')
         self.assertTrue(self.page.evaluate('firstRow === component.state.data.daily_attendance[0]'))

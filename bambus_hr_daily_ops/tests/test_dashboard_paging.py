@@ -100,6 +100,15 @@ class TestDashboardPaging(TransactionCase):
         self.assertEqual(card['daily_attendance'], filtered['daily_attendance'])
         self.assertEqual(card['card_refresh'], {'total': 1, 'reload_review_filter': False})
         self.assertEqual(card['metrics'], first['metrics'])
+        overtime = type(self.env['hr.attendance.overtime'])
+        with patch.object(overtime, 'bambus_recompute_range', autospec=True) as recompute:
+            continuation = self.read(offset=50, reuse_detection=True)
+            recompute.assert_not_called()
+            self.assertEqual(continuation['metrics'], first['metrics'])
+            self.assertEqual(continuation['daily_attendance'][-1]['fine_hours'], round(25 / 60, 2))
+
+            self.read(offset=0, reuse_detection=True)
+            recompute.assert_called_once()
         excluded = self.read(offset=0, limit=1, status_filter='fine_review',
                              refresh_employee_id=self.people[0].id)
         self.assertEqual(excluded['daily_attendance'], [])

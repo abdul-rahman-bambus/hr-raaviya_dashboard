@@ -1,5 +1,7 @@
-import pytz
+from collections import defaultdict
 from datetime import datetime, timedelta, date, time
+
+import pytz
 
 from odoo import api, fields, models
 
@@ -176,30 +178,30 @@ class HrAttendanceOvertime(models.Model):
         return bool(self.env["resource.calendar.leaves"].sudo().search_count(domain))
 
 
-    def _store_base_overtime(self, base_overtime, employee, day, duration, create_zero=True):
+    def _queue_base_overtime(self, base_overtime, employee, day, duration, updates, creates, create_zero=True):
         if base_overtime:
             if base_overtime.duration != duration:
-                base_overtime.duration = duration
+                updates[duration].append(base_overtime.id)
         elif duration or create_zero:
-            self.create({
+            creates.append({
                 "employee_id": employee.id,
                 "date": day,
                 "adjustment": False,
                 "duration": duration,
             })
 
-    def _write_changed_day_metrics(self, attendances, values):
-        """Do not dirty stored fields on an unchanged detection refresh."""
+    def _queue_changed_day_metrics(self, attendances, values, updates):
+        """Collect changed attendance fields so identical writes can share one ORM call."""
         for attendance in attendances:
-            changes = {key: value for key, value in values.items() if attendance[key] != value}
+            changes = tuple((key, value) for key, value in values.items() if attendance[key] != value)
             if changes:
-                attendance.with_context(bambus_skip_recompute=True).write(changes)
+                updates[changes].append(attendance.id)
 
-    def _store_day_metrics(self, attendances, clear_values, last_values):
+    def _queue_day_metrics(self, attendances, clear_values, last_values, updates):
         """Keep metrics on the last punch without clearing and restoring it."""
         last = self._last_attendance(attendances)
-        self._write_changed_day_metrics(attendances - last, clear_values)
-        self._write_changed_day_metrics(last, dict(clear_values, **last_values))
+        self._queue_changed_day_metrics(attendances - last, clear_values, updates)
+        self._queue_changed_day_metrics(last, dict(clear_values, **last_values), updates)
 
     # ===========================
     # MAIN: recompute
@@ -255,6 +257,9 @@ class HrAttendanceOvertime(models.Model):
             ])
         }
         overtime_attendance_ids = []
+        overtime_updates = defaultdict(list)
+        overtime_creates = []
+        metric_updates = defaultdict(list)
         holiday_by_schedule_day = {}
         month_sched_cache = {}
 
@@ -342,7 +347,7 @@ class HrAttendanceOvertime(models.Model):
                         clear_vals["bambus_shortfall_hours"] = 0.0
 
                     if clear_vals:
-                        self._write_changed_day_metrics(day_att, clear_vals)
+                        self._queue_changed_day_metrics(day_att, clear_vals, metric_updates)
 
                     if ot_mode == "custom" or automation:
                         # Apply the explicit template policy; legacy switches cannot override it.
@@ -378,8 +383,9 @@ class HrAttendanceOvertime(models.Model):
                             ):
                                 duration_to_store = 0.0
 
-                        Overtime._store_base_overtime(
-                            base_overtime_by_day.get((emp.id, d)), emp, d, duration_to_store, create_zero=False,
+                        Overtime._queue_base_overtime(
+                            base_overtime_by_day.get((emp.id, d)), emp, d, duration_to_store,
+                            overtime_updates, overtime_creates, create_zero=False,
                         )
                         overtime_attendance_ids.extend(day_att.ids)
 
@@ -409,7 +415,7 @@ class HrAttendanceOvertime(models.Model):
                             last_vals["bambus_scheduled_hours"] = scheduled_store
                         if has_short:
                             last_vals["bambus_shortfall_hours"] = shortfall_store
-                        self._store_day_metrics(day_att, clear_vals, last_vals)
+                        self._queue_day_metrics(day_att, clear_vals, last_vals, metric_updates)
 
                     # Hourly = paid per worked hour => NO schedule-based overtime.
                     # Force the day's base overtime to 0 so the attendance stops
@@ -417,7 +423,9 @@ class HrAttendanceOvertime(models.Model):
                     # Done for BOTH ot modes: the default "odoo" mode would
                     # otherwise leave worked-minus-schedule overtime on the record,
                     # which is exactly the number that was surpassing the limit.
-                    Overtime._store_base_overtime(base_overtime_by_day.get((emp.id, d)), emp, d, 0.0)
+                    Overtime._queue_base_overtime(
+                        base_overtime_by_day.get((emp.id, d)), emp, d, 0.0, overtime_updates, overtime_creates,
+                    )
                     overtime_attendance_ids.extend(day_att.ids)
 
                     continue
@@ -699,7 +707,10 @@ class HrAttendanceOvertime(models.Model):
                     if automation and not automation.overtime_enabled:
                         duration_to_store = 0.0
 
-                    Overtime._store_base_overtime(base_overtime_by_day.get((emp.id, d)), emp, d, duration_to_store)
+                    Overtime._queue_base_overtime(
+                        base_overtime_by_day.get((emp.id, d)), emp, d, duration_to_store,
+                        overtime_updates, overtime_creates,
+                    )
                     overtime_attendance_ids.extend(day_att.ids)
 
                 # ---- Store day metrics only on last attendance of the day
@@ -737,7 +748,13 @@ class HrAttendanceOvertime(models.Model):
                     if has_gap:
                         last_vals["bambus_gap_minutes"] = int(gap_minutes or 0)
 
-                    self._store_day_metrics(day_att, clear_vals, last_vals)
+                    self._queue_day_metrics(day_att, clear_vals, last_vals, metric_updates)
 
+        for changes, ids in metric_updates.items():
+            Attendance.browse(ids).with_context(bambus_skip_recompute=True).write(dict(changes))
+        for duration, ids in overtime_updates.items():
+            Overtime.browse(ids).write({"duration": duration})
+        if overtime_creates:
+            Overtime.create(overtime_creates)
         if overtime_attendance_ids:
             Attendance.browse(overtime_attendance_ids)._recompute_bambus_overtime_hours()

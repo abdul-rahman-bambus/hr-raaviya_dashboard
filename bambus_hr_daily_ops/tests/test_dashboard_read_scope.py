@@ -106,6 +106,23 @@ class TestDashboardReadScope(TransactionCase):
         self.assertGreater(data['metrics']['fine_amount'], 0)
         self.assertFalse(individual)
 
+    def test_date_refresh_batches_identical_punch_updates(self):
+        self.template.late_grace_minutes = 0
+        model = type(self.punches)
+        write = model.write
+        written = []
+
+        def capture(records, values):
+            if records.env.context.get('bambus_skip_recompute') and 'bambus_fine_hours' in values:
+                written.append(set(records.ids) & set(self.punches.ids))
+            return write(records, values)
+
+        with patch.object(model, 'write', capture):
+            data = self.read()
+
+        self.assertEqual([ids for ids in written if ids], [set(self.punches.ids)])
+        self.assertEqual([row['fine_hours'] for row in data['daily_attendance']], [.1] * 4)
+
     def test_later_reads_see_policy_contract_and_punch_changes(self):
         employee = self.people[0]
         def row():
