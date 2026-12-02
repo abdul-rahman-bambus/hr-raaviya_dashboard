@@ -27,6 +27,13 @@
 - On a 120-employee local fixture, median backend refresh time was 159 ms for
   the first roster batch and 44 ms for a card, with matching pending counts.
 
+## Monthly fine lookup on date switches — 18.0.1.120.0
+
+- In an isolated 25-person fixture using the monthly schedule-based fine rate,
+  the median backend date load dropped from 271 ms to 48 ms and the median
+  query count from 756.5 to 32.5. The total proposed fine stayed at 124.00.
+- Production timing and the deployed fine policy still need verification.
+
 ## Daily Attendance date loads — 18.0.1.118.0
 
 - Isolated 25-person fixture with punch photos: median backend date load went
