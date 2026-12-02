@@ -174,9 +174,13 @@ class TestDashboardReadScope(TransactionCase):
 
         overtime = type(self.env['hr.attendance.overtime'])
         with patch.object(overtime, 'bambus_recompute_range', autospec=True) as recompute:
-            filtered = self.service.get_attendance_dashboard(self.day, reuse_detection='approval_filter', **options)
+            filtered = self.service.with_context(
+                bambus_reuse_attendance_detection='approval_filter',
+            ).get_attendance_dashboard(self.day, **options)
+            legacy = self.service.get_attendance_dashboard(self.day, reuse_detection='approval_filter', **options)
         recompute.assert_not_called()
         self.assertEqual(filtered, data)
+        self.assertEqual(legacy, data)
 
         for employee in self.people:
             line = self.service._day_review(employee, self.day, create=True)

@@ -34,6 +34,14 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Attendance loading compatibility — 18.0.1.124.0
+
+The dashboard sends its saved-detection hint through Odoo's RPC context.
+Older workers accept the request and use their regular calculation. Upgraded
+workers use the faster approval filter and scroll paths. After upgrading Daily
+Ops, restart the Odoo workers and reload the browser so they all use the
+current backend and assets.
+
 ## Late & OT Approvals on the current date — 18.0.1.123.0
 
 Opening the combined approvals filter on the loaded date uses the saved

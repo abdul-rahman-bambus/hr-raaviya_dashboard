@@ -202,6 +202,9 @@ class AttendanceDashboard(models.AbstractModel):
             attendances.filtered(lambda punch: punch.employee_id.id == detection_employee_id)
             if detection_employee_id else attendances
         )
+        # Odoo accepts context on both old and new workers. Keep the keyword
+        # argument for browsers that still have the previous asset bundle.
+        reuse_detection = self.env.context.get('bambus_reuse_attendance_detection', reuse_detection)
         # The browser can reuse detection from the loaded date for scrolling
         # and when it opens the combined approval filter on that date.
         use_saved_detection = paged and not (detection_employee_id or after_review) and (
