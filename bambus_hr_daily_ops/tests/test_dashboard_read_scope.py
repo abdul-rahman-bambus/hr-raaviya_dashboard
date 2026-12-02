@@ -87,6 +87,25 @@ class TestDashboardReadScope(TransactionCase):
                             and set(self.people.ids).issubset(term[2])
                             for domain in domains for term in domain))
 
+    def test_monthly_fine_reuses_a_batched_contract_read(self):
+        self.contracts.write({'wage_type': 'monthly', 'wage': 9000})
+        self.template.fine_calculation_type = 'salary_1'
+        contract_model = type(self.env['hr.contract'])
+        search = contract_model.search
+        individual = []
+
+        def capture(records, domain, *args, **kwargs):
+            if any(isinstance(term, tuple) and term[:2] == ('employee_id', '=')
+                   and term[2] in self.people.ids for term in domain):
+                individual.append(domain)
+            return search(records, domain, *args, **kwargs)
+
+        with patch.object(contract_model, 'search', capture):
+            data = self.read()
+        self.assertEqual(len(data['daily_attendance']), 4)
+        self.assertGreater(data['metrics']['fine_amount'], 0)
+        self.assertFalse(individual)
+
     def test_later_reads_see_policy_contract_and_punch_changes(self):
         employee = self.people[0]
         def row():

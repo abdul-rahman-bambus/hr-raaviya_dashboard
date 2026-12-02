@@ -34,6 +34,16 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Monthly fine lookup on date switches — 18.0.1.120.0
+
+Daily Attendance batches contracts for fine methods that calculate scheduled
+hours across the selected month. Each lookup still uses the contract valid on
+that day, including mid-month changes. The batch is local to one request.
+
+Upgrade **Bambus HR Daily Ops**, then compare populated dates with Monthly
+employees and schedule-based fine rates. Check that the proposed fine amounts
+and approved amounts match the previous build.
+
 ## Daily Attendance date loads — 18.0.1.118.0
 
 Date loads reuse the punches already read during recalculation, combine the

@@ -1,4 +1,6 @@
 """Batch inputs for one dashboard read; never retain results across RPCs."""
+from calendar import monthrange
+
 from odoo import fields, models
 
 
@@ -8,6 +10,7 @@ class DashboardReadScope:
     def __init__(self, day):
         self.day = fields.Date.to_date(day)
         self.contracts = None
+        self.month_contracts = None
         self.paid_day_decisions = None
 
     def load(self, employees):
@@ -31,6 +34,25 @@ class DashboardReadScope:
         return (self.contracts is not None and fields.Date.to_date(day) == self.day
                 and employee.id in self.contracts)
 
+    def contract_in_selected_month(self, employee, day):
+        Contract = employee.env['hr.contract'].sudo()
+        if self.month_contracts is None:
+            first = self.day.replace(day=1)
+            last = self.day.replace(day=monthrange(self.day.year, self.day.month)[1])
+            contracts = Contract.search([
+                ('employee_id', 'in', list(self.contracts)), ('state', '!=', 'cancel'),
+                '|', ('date_start', '=', False), ('date_start', '<=', last),
+                '|', ('date_end', '=', False), ('date_end', '>=', first),
+            ], order='date_start desc, id desc')
+            self.month_contracts = {
+                person.id: entries for person, entries in contracts.grouped('employee_id').items()
+            }
+        for contract in self.month_contracts.get(employee.id, Contract):
+            if ((not contract.date_start or contract.date_start <= day)
+                    and (not contract.date_end or contract.date_end >= day)):
+                return contract
+        return Contract
+
     def latest_paid_day_decision(self, employee, kind):
         decisions = employee.env['bambus.attendance.paid.day.decision'].sudo()
         if self.paid_day_decisions is None:
@@ -50,8 +72,13 @@ class DashboardReadEmployee(models.Model):
     def _get_attendance_contract(self, day):
         self.ensure_one()
         scope = self.env.context.get('_bambus_dashboard_read_scope')
-        if isinstance(scope, DashboardReadScope) and scope.covers(self, day):
-            return scope.contracts[self.id].with_env(self.sudo().env)
+        if isinstance(scope, DashboardReadScope) and scope.contracts is not None and self.id in scope.contracts:
+            day = fields.Date.to_date(day)
+            if day == scope.day:
+                return scope.contracts[self.id].with_env(self.sudo().env)
+            # Monthly fine rates iterate every date in the selected month.
+            if day and day.replace(day=1) == scope.day.replace(day=1):
+                return scope.contract_in_selected_month(self, day).with_env(self.sudo().env)
         return super()._get_attendance_contract(day)
 
     def _get_paid_day_decision(self, day, kind):
