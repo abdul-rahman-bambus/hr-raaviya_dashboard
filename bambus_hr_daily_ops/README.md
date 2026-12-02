@@ -34,6 +34,28 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Daily Attendance for large rosters — 18.0.1.122.0
+
+Daily Attendance batches identical overtime and fine updates. Loading the
+first page still checks the entire active company on the selected date.
+Additional scroll pages reuse detection from that refresh and display the
+latest saved approval decisions. Review actions keep their normal validation.
+
+Upgrade **Bambus HR Daily Ops 18.0.1.122.0** and **Attendance OT/Fine 18.0.3.42.0**.
+Test the approvals filter across multiple populated dates with more than
+one page of employees, and confirm the pending totals after each save.
+
+## Rapid date switches — 18.0.1.121.0
+
+Daily Attendance allows one date load at a time per open dashboard. Rapid
+navigation keeps the newest date and skips intermediate queued selections.
+Switching companies drops pending date loads from the previous company.
+The selected date still receives a fresh calculation under the active company.
+
+Upgrade **Bambus HR Daily Ops**, reload the browser, and try multiple quick
+date clicks. Then switch between two enabled companies with punches on the
+same date and verify that each shows its own employees and totals.
+
 ## Monthly fine lookup on date switches — 18.0.1.120.0
 
 Daily Attendance batches contracts for fine methods that calculate scheduled

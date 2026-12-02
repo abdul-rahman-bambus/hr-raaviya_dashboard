@@ -27,6 +27,15 @@
 - On a 120-employee local fixture, median backend refresh time was 159 ms for
   the first roster batch and 44 ms for a card, with matching pending counts.
 
+## Large roster date loads and approval paging — 18.0.1.122.0
+
+- In an isolated 160-employee fixture with four populated historical dates,
+  median first loads went from 429 ms to 224 ms and 356 to 38 queries.
+  Loading the next 25 cards went from 204 ms to 35 ms and 33 to 21 queries.
+- Fine totals and the remaining approval count matched after approving three
+  employees on each date. Per-record approval times stayed around 70 ms in
+  this fixture. Live-server timing is pending.
+
 ## Monthly fine lookup on date switches — 18.0.1.120.0
 
 - In an isolated 25-person fixture using the monthly schedule-based fine rate,
