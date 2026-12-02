@@ -554,6 +554,29 @@ class DashboardUpdates(unittest.TestCase):
         self.assertEqual(self.page.get_by_text('Employee 3', exact=True).count(), 1)
         self.assertEqual(self.page.get_by_text('Employee 4', exact=True).count(), 0)
 
+    def test_same_day_approvals_reuse_detection_and_failed_filter_locks_edits(self):
+        self.mount_paged_editor()
+        self.page.locator('.o_bad_filter_control select').select_option('approvals')
+        self.page.wait_for_function('requests.length === 2')
+        self.assertEqual(self.page.evaluate('requests[1].args[3].reuse_detection'), 'approval_filter')
+        self.page.evaluate("""requests[1].reject(Object.assign(new Error('Odoo Server Error'), {
+            exceptionName: 'odoo.exceptions.ValidationError', data: {message: 'Invalid attendance filter.'},
+        }))""")
+        self.tick()
+        self.assertIn('Invalid attendance filter.', self.page.locator('.alert').inner_text())
+        self.assertFalse(self.page.evaluate("component.canEditAttendance"))
+        self.page.get_by_text('Try Again', exact=True).click()
+        self.page.wait_for_function('requests.length === 3')
+        self.assertFalse(self.page.evaluate("'reuse_detection' in requests[2].args[3]"))
+        self.page.evaluate("requests[2].resolve(pagedData('2026-10-07'))")
+        self.tick()
+
+        self.page.evaluate('() => { component.moveDate(1); }')
+        self.page.wait_for_function('requests.length === 4')
+        self.assertFalse(self.page.evaluate("'reuse_detection' in requests[3].args[3]"))
+        self.page.evaluate("requests[3].resolve(pagedData('2026-10-08'))")
+        self.tick()
+
     def test_last_paged_approval_rechecks_date_before_switching_filter(self):
         self.mount('AttendanceEditor', """Object.assign(dailyData('2026-10-07'),
             {paging: {total: 25, next_offset: 25, has_more: false}})""")

@@ -34,6 +34,17 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Late & OT Approvals on the current date — 18.0.1.123.0
+
+Opening the combined approvals filter on the loaded date uses the saved
+detection from that date. Changing dates or retrying a failed load runs
+the fresh calculation. If a filter fails, the dashboard retains the last successful response
+and disables editing until the next successful load.
+
+In an isolated fixture with 160 employees, the median approval filter read
+went from 197 ms to 35 ms, with the same pending counts. Upgrade **Daily Ops**
+and test the approvals filter and date navigation on the test server.
+
 ## Daily Attendance for large rosters — 18.0.1.122.0
 
 Daily Attendance batches identical overtime and fine updates. Loading the

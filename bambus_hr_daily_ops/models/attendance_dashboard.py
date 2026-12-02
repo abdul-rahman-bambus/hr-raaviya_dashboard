@@ -202,10 +202,12 @@ class AttendanceDashboard(models.AbstractModel):
             attendances.filtered(lambda punch: punch.employee_id.id == detection_employee_id)
             if detection_employee_id else attendances
         )
-        # A continuation page follows a fresh first page. Use stored detection
-        # while scrolling; date, filter, export, and review reads stay fresh.
-        use_saved_detection = reuse_detection is True and paged and offset > 0 and not (
-            detection_employee_id or after_review)
+        # The browser can reuse detection from the loaded date for scrolling
+        # and when it opens the combined approval filter on that date.
+        use_saved_detection = paged and not (detection_employee_id or after_review) and (
+            (reuse_detection is True and offset > 0)
+            or (reuse_detection == 'approval_filter' and offset == 0 and status_filter == 'approvals')
+        )
         if detected_attendances and not use_saved_detection:
             self.env["hr.attendance.overtime"].sudo().bambus_recompute_range(
                 detected_attendances.employee_id.ids, day, day
