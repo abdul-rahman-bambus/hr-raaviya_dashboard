@@ -47,7 +47,7 @@ export class AttendanceDashboard extends Component {
         onWillStart(() => this.load(this.initialDate));
     }
 
-    load(date, {afterReview = false} = {}) {
+    load(date, {afterReview = false, reuseApprovalDetection = false} = {}) {
         const selectedDate = date || this.state.selectedDate;
         if (!selectedDate) return;
         const dateChanged = selectedDate !== this.state.data?.date;
@@ -67,23 +67,31 @@ export class AttendanceDashboard extends Component {
         const fetchDate = async () => {
             if (!isCurrent()) return;
             try {
+                const reuseDetection = reuseApprovalDetection && !dateChanged &&
+                    companyId === this.loadedCompanyId && this.state.statusFilter === "approvals";
                 // Use the inline loading indicator instead of the global overlay.
                 const data = await this.orm.silent.call(
                     "bambus.attendance.dashboard",
                     "get_attendance_dashboard",
                     [],
                     {selected_date: selectedDate, offset: 0, limit: this.batchSize, ...this.serverFilters,
+                        ...(reuseDetection ? {reuse_detection: "approval_filter"} : {}),
                         ...(afterReview ? {after_review: true} : {})}
                 );
                 if (!isCurrent()) return;
                 if (dateChanged) this.state.logEmployee = null;
                 if (afterReview && data.status_filter) this.state.statusFilter = data.status_filter;
+                this.loadedCompanyId = companyId;
                 this.state.data = { ...data };
                 this.applyPaging(data);
                 this.state.currentPage = dateChanged ? 1 : Math.min(this.state.currentPage, this.refreshPageCount);
             } catch (error) {
                 if (isCurrent()) {
-                    this.state.error = error.cause?.message || error.message || "Unable to load attendance.";
+                    const detail = error.data;
+                    const userError = ["odoo.exceptions.UserError", "odoo.exceptions.ValidationError",
+                        "odoo.exceptions.AccessError"].includes(error.exceptionName);
+                    this.state.error = (userError && detail?.message) || error.cause?.message ||
+                        error.message || "Unable to load attendance.";
                 }
             } finally {
                 if (isCurrent()) this.state.loading = false;
@@ -148,7 +156,7 @@ export class AttendanceDashboard extends Component {
         this.state.loadingMore = false;
         const retry = () => {
             if (this.dateNavigationLocked) this.filterTimer = setTimeout(retry, 150);
-            else this.load();
+            else this.load(undefined, {reuseApprovalDetection: true});
         };
         this.filterTimer = setTimeout(retry, 200);
     }
@@ -163,7 +171,7 @@ export class AttendanceDashboard extends Component {
     }
 
     get canEditAttendance() {
-        return !this.state.loading && this.state.selectedDate === this.state.data?.date;
+        return !this.state.loading && !this.state.error && this.state.selectedDate === this.state.data?.date;
     }
 
     today() {
