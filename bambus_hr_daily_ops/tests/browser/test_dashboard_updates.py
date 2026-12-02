@@ -43,6 +43,7 @@ class DashboardUpdates(unittest.TestCase):
             const useService = name => owl.useEnv().services[name];
             const _t = (text, ...args) => args.reduce((value, arg) => value.replace('%s', arg), text);
             const registry = { category: () => ({ add() {} }) };
+            const user = { context: { allowed_company_ids: [1, 2] } };
             window.requests = []; window.notifications = [];
             const pending = (...args) => new Promise((resolve, reject) => {
                 requests.push({ args, resolve, reject });
@@ -278,21 +279,38 @@ class DashboardUpdates(unittest.TestCase):
                 self.page.evaluate('''() => {
                     window.search = document.querySelector('input[type=search]');
                     search.focus(); component.state.query = 'Employee';
-                    component.moveDate(1); component.moveDate(1);
+                    component.moveDate(1); component.moveDate(1); component.moveDate(1);
                 }''')
                 self.tick()
                 self.assertTrue(self.page.evaluate('search.isConnected && document.activeElement === search'))
-                self.assertEqual(self.page.locator('input[type=date]').input_value(), '2026-10-09')
+                self.assertEqual(self.page.locator('input[type=date]').input_value(), '2026-10-10')
                 self.assertEqual(self.page.locator('[role=status]').count(), 1)
-                self.assertEqual(self.page.evaluate('requests[2].args[3].selected_date'), '2026-10-09')
-                self.assertEqual(self.page.evaluate('silentCalls'), 3 if name == 'AttendanceDashboard' else 6)
-                self.page.evaluate("requests[2].resolve(dailyData('2026-10-09'))")
-                self.tick()
+                self.assertEqual(self.page.evaluate('requests.length'), 2)
                 self.page.evaluate("requests[1].resolve(dailyData('2026-10-08'))")
                 self.tick()
-                self.assertEqual(self.page.evaluate('component.state.data.date'), '2026-10-09')
+                self.assertEqual(self.page.evaluate('component.state.data.date'), '2026-10-07')
+                self.assertEqual(self.page.evaluate('requests[2].args[3].selected_date'), '2026-10-10')
+                self.assertEqual(self.page.evaluate('silentCalls'), 3 if name == 'AttendanceDashboard' else 6)
+                self.page.evaluate("requests[2].resolve(dailyData('2026-10-10'))")
+                self.tick()
+                self.assertEqual(self.page.evaluate('component.state.data.date'), '2026-10-10')
                 self.assertTrue(self.page.evaluate('search.isConnected && document.activeElement === search'))
                 self.assertEqual(self.page.evaluate('component.state.query'), 'Employee')
+
+    def test_company_switch_discards_old_company_response_and_queued_date(self):
+        self.mount('AttendanceEditor', "dailyData('2026-10-07')")
+        self.page.evaluate('''() => {
+            component.moveDate(1);
+            component.moveDate(1);
+            user.context.allowed_company_ids = [2, 1];
+            requests[1].resolve({...dailyData('2026-10-08'), company: 'Old company'});
+        }''')
+        self.tick()
+        self.assertEqual(self.page.evaluate('requests.length'), 2)
+        self.assertEqual(self.page.evaluate('component.state.data.date'), '2026-10-07')
+        self.page.evaluate('() => { app.destroy(); requests.length = 0; }')
+        self.mount('AttendanceEditor', "{...dailyData('2026-10-07'), company: 'New company'}")
+        self.assertEqual(self.page.evaluate('component.state.data.company'), 'New company')
 
     def test_same_date_updates_keep_page_and_errors_keep_content(self):
         self.mount('AttendanceDashboard', "dailyData('2026-10-07')")

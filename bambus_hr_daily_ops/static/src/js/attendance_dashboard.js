@@ -2,6 +2,7 @@
 
 import { Component, onWillStart, onWillUnmount, useEffect, useRef, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
+import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
 
 export class AttendanceDashboard extends Component {
@@ -46,7 +47,7 @@ export class AttendanceDashboard extends Component {
         onWillStart(() => this.load(this.initialDate));
     }
 
-    async load(date, {afterReview = false} = {}) {
+    load(date, {afterReview = false} = {}) {
         const selectedDate = date || this.state.selectedDate;
         if (!selectedDate) return;
         const dateChanged = selectedDate !== this.state.data?.date;
@@ -54,42 +55,48 @@ export class AttendanceDashboard extends Component {
         if (dateChanged && this.dateNavigationLocked) return;
         clearTimeout(this.filterTimer);
         const sequence = ++this.loadSequence;
+        const companyId = user.context.allowed_company_ids?.[0];
+        const isCurrent = () => sequence === this.loadSequence &&
+            companyId === user.context.allowed_company_ids?.[0];
         this.state.loadingMore = false;
         this.state.moreError = "";
         this.state.selectedDate = selectedDate;
         this.state.loading = true;
         this.state.error = "";
-        try {
-            // We render our own inline loading/error states. Avoid Odoo's
-            // global RPC loading overlay while changing or refreshing a day.
-            const data = await this.orm.silent.call(
-                "bambus.attendance.dashboard",
-                "get_attendance_dashboard",
-                [],
-                {selected_date: selectedDate, offset: 0, limit: this.batchSize, ...this.serverFilters,
-                    ...(afterReview ? {after_review: true} : {})}
-            );
-            // A slower response for the previous date must never overwrite the
-            // most recently selected date.
-            if (sequence === this.loadSequence) {
+
+        const fetchDate = async () => {
+            if (!isCurrent()) return;
+            try {
+                // Use the inline loading indicator instead of the global overlay.
+                const data = await this.orm.silent.call(
+                    "bambus.attendance.dashboard",
+                    "get_attendance_dashboard",
+                    [],
+                    {selected_date: selectedDate, offset: 0, limit: this.batchSize, ...this.serverFilters,
+                        ...(afterReview ? {after_review: true} : {})}
+                );
+                if (!isCurrent()) return;
                 if (dateChanged) this.state.logEmployee = null;
                 if (afterReview && data.status_filter) this.state.statusFilter = data.status_filter;
                 this.state.data = { ...data };
                 this.applyPaging(data);
-                this.state.currentPage = dateChanged ? 1 : Math.min(
-                    this.state.currentPage,
-                    this.refreshPageCount
-                );
+                this.state.currentPage = dateChanged ? 1 : Math.min(this.state.currentPage, this.refreshPageCount);
+            } catch (error) {
+                if (isCurrent()) {
+                    this.state.error = error.cause?.message || error.message || "Unable to load attendance.";
+                }
+            } finally {
+                if (isCurrent()) this.state.loading = false;
             }
-        } catch (error) {
-            if (sequence === this.loadSequence) {
-                this.state.error = error.cause?.message || error.message || "Unable to load attendance.";
-            }
-        } finally {
-            if (sequence === this.loadSequence) {
-                this.state.loading = false;
-            }
-        }
+        };
+
+        // The server recalculates attendance for a date load. Let the running
+        // request finish and skip queued selections the user has moved past.
+        const request = this.dateLoad ? this.dateLoad.then(fetchDate) : fetchDate();
+        this.dateLoad = request;
+        return request.finally(() => {
+            if (this.dateLoad === request) this.dateLoad = null;
+        });
     }
 
     get serverFilters() {

@@ -34,6 +34,17 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Rapid date switches — 18.0.1.121.0
+
+Daily Attendance allows one date load at a time per open dashboard. Rapid
+navigation keeps the newest date and skips intermediate queued selections.
+Switching companies drops pending date loads from the previous company.
+The selected date still receives a fresh calculation under the active company.
+
+Upgrade **Bambus HR Daily Ops**, reload the browser, and try multiple quick
+date clicks. Then switch between two enabled companies with punches on the
+same date and verify that each shows its own employees and totals.
+
 ## Monthly fine lookup on date switches — 18.0.1.120.0
 
 Daily Attendance batches contracts for fine methods that calculate scheduled

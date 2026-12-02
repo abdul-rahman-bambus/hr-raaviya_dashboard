@@ -373,12 +373,35 @@ class TestIndependentAttendance(TransactionCase):
     def test_company_switch_isolates_roster_and_rejects_wrong_company_write(self):
         employee, contract=self.person()
         other=self.env['res.company'].create({'name':'Independent other company'})
-        foreign=self.env['hr.employee'].create({'name':'Independent other worker','company_id':other.id})
+        foreign = self.env['hr.employee'].create({
+            'name': 'Independent other worker', 'company_id': other.id, 'resource_calendar_id': False,
+        })
         both=self.service.with_context(allowed_company_ids=[self.env.company.id,other.id])
-        self.assertNotIn(foreign.id,[r['id'] for r in both.get_attendance_dashboard(self.day)['daily_attendance']])
-        switched=both.with_company(other)
-        self.assertIn(foreign.id,[r['id'] for r in switched.get_attendance_dashboard(self.day)['daily_attendance']])
-        self.assertNotIn(employee.id,[r['id'] for r in switched.get_attendance_dashboard(self.day)['daily_attendance']])
+        self.env['hr.attendance'].with_context(bambus_skip_recompute=True).create([
+            {'employee_id': person.id, 'check_in': '2026-10-22 10:00:00',
+             'check_out': f'2026-10-22 {checkout}:00:00'}
+            for person, checkout in [(employee, 15), (foreign, 17)]
+        ])
+        overtime = type(self.env['hr.attendance.overtime'])
+        recompute = overtime.bambus_recompute_range
+        scopes = []
+
+        def capture(records, employee_ids, start, end):
+            scopes.append(set(employee_ids))
+            return recompute(records, employee_ids, start, end)
+
+        switched = both.with_company(other)
+        with patch.object(overtime, 'bambus_recompute_range', capture):
+            original_rows = {row['id']: row for row in both.get_attendance_dashboard(self.day)['daily_attendance']}
+            switched_rows = {row['id']: row for row in switched.get_attendance_dashboard(self.day)['daily_attendance']}
+
+        self.assertIn(employee.id, scopes[0])
+        self.assertNotIn(foreign.id, scopes[0])
+        self.assertEqual(scopes[1], {foreign.id})
+        self.assertNotIn(foreign.id, original_rows)
+        self.assertNotIn(employee.id, switched_rows)
+        self.assertEqual(original_rows[employee.id]['worked_hours'], 5)
+        self.assertEqual(switched_rows[foreign.id]['worked_hours'], 7)
         with self.assertRaises(UserError):
             switched.update_dashboard_attendance(employee.id,self.day,{'status':'absent'})
 
