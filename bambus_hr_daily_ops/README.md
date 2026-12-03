@@ -34,6 +34,13 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## HRMS Punch Logs profile thumbnails — 18.0.1.125.0
+
+The employee column in **HRMS → Attendance → Punch Logs** uses the employee
+profile photo. After upgrading Daily Ops, change an employee's profile photo
+and reopen Punch Logs to confirm their rows show the updated thumbnail. Open a
+row to view the original photos captured at check-in and checkout.
+
 ## Date navigation and unchanged payroll totals
 
 **Attendance OT/Fine 18.0.3.43.0** only invalidates dependent payslip

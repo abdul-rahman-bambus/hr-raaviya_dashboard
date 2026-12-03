@@ -154,6 +154,29 @@ class TestBackendAssets(TransactionCase):
             self.assertIsNotNone(menu)
             self.assertEqual(menu.get("parent"), "menu_bambus_hrms_attendance")
 
+    def test_punch_logs_use_the_employee_profile_thumbnail(self):
+        attendance = self.env["hr.attendance"]
+        action = self.env.ref("bambus_hr_daily_ops.action_bambus_hrms_punch_logs")
+        view = self.env.ref("bambus_hr_daily_ops.view_hrms_punch_logs_list")
+        self.assertEqual(action.view_id, view)
+
+        punch_logs = ElementTree.fromstring(
+            attendance.get_view(view_id=view.id, view_type="list")["arch"]
+        )
+        self.assertEqual(
+            punch_logs.find("./field[@name='employee_id']").get("widget"),
+            "bambus_punch_log_employee_thumbnail",
+        )
+        self.assertIsNotNone(
+            punch_logs.find("./field[@name='bambus_employee_profile_write_date']")
+        )
+
+        standard = ElementTree.fromstring(attendance.get_view(view_type="list")["arch"])
+        self.assertEqual(
+            standard.find("./field[@name='employee_id']").get("widget"),
+            "many2one_avatar_user",
+        )
+
     def test_attendance_log_fields_are_optional(self):
         module_root = Path(__file__).parents[1]
         for relative_path in {

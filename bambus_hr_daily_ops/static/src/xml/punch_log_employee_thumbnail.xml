@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="bambus_hr_daily_ops.PunchLogEmployeeThumbnail"
+       t-inherit="mail.Many2OneAvatarUserField" t-inherit-mode="primary">
+        <xpath expr="//img" position="attributes">
+            <attribute name="t-attf-src"/>
+            <attribute name="t-att-src">thumbnailUrl</attribute>
+            <attribute name="loading">lazy</attribute>
+            <attribute name="decoding">async</attribute>
+        </xpath>
+    </t>
+</templates>

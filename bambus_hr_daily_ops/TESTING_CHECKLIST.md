@@ -1,5 +1,12 @@
 # Attendance Automation Test Checklist
 
+## HRMS Punch Logs profile thumbnails — 18.0.1.125.0
+
+- **13 Odoo backend tests** and **38 Chromium component tests** passed.
+- Installed Chromium verified that two punch rows for the same employee show
+  the updated profile thumbnail and that the original check-in and checkout
+  photos are still available. Verification used an isolated test database.
+
 ## Late & OT Approvals — 18.0.1.115.0
 
 - **285 Odoo tests** and **35 Chromium component tests** passed.

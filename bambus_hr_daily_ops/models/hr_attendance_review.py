@@ -15,6 +15,10 @@ REVIEW_STATES = [
 class HrAttendance(models.Model):
     _inherit = "hr.attendance"
 
+    bambus_employee_profile_write_date = fields.Datetime(
+        related="employee_id.write_date", readonly=True, compute_sudo=False,
+    )
+
     bambus_review_line_id = fields.Many2one(
         "bambus.attendance.day.review",
         string="HR Review",

@@ -18,6 +18,26 @@
         </field>
     </record>
 
+    <record id="view_hrms_punch_logs_list" model="ir.ui.view">
+        <field name="name">hr.attendance.list.punch.logs</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="view_hr_attendance_list_hr_review"/>
+        <field name="mode">primary</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <field name="employee_id" position="attributes">
+                <attribute name="widget">bambus_punch_log_employee_thumbnail</attribute>
+            </field>
+            <field name="employee_id" position="after">
+                <field name="bambus_employee_profile_write_date" column_invisible="True"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="action_bambus_hrms_punch_logs" model="ir.actions.act_window">
+        <field name="view_id" ref="view_hrms_punch_logs_list"/>
+    </record>
+
     <record id="view_hr_attendance_form_hr_review" model="ir.ui.view">
         <field name="name">hr.attendance.form.hr.review</field>
         <field name="model">hr.attendance</field>
