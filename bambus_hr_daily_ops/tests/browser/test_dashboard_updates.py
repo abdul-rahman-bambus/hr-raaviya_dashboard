@@ -176,6 +176,22 @@ class DashboardUpdates(unittest.TestCase):
         self.tick()
         self.assertEqual(self.page.locator('.o_bae_employee').count(), 25)
 
+    def test_daily_attendance_highlights_only_missing_checkout_cards(self):
+        self.mount('AttendanceEditor', """(() => {
+            const data = dailyData('2026-10-07');
+            data.daily_attendance[0].missing_checkout = true;
+            return data;
+        })()""")
+        highlighted = self.page.locator('.o_bae_employee.o_bae_missing_checkout')
+        self.assertEqual(highlighted.count(), 1)
+        self.assertEqual(
+            highlighted.locator('.o_bae_missing_checkout_label').inner_text(),
+            'Missing Checkout',
+        )
+        self.page.evaluate('component.state.data.daily_attendance[0].missing_checkout = false')
+        self.tick()
+        self.assertEqual(highlighted.count(), 0)
+
     def test_daily_attendance_omits_card_photos_and_keeps_photos_in_logs(self):
         photos = []
         self.page.on('request', lambda request: photos.append(request.url) if '/web/image/' in request.url else None)

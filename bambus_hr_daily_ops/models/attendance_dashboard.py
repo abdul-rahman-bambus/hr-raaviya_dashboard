@@ -472,6 +472,9 @@ class AttendanceDashboard(models.AbstractModel):
                 return ""
             return f"/web/image/hr.attendance/{attendance.id}/{field_name}"
 
+        now = fields.Datetime.now()
+        # Give an unflagged overnight punch a full day to close.
+        unclosed_cutoff = now - timedelta(days=1)
         daily_attendance = []
         for employee in visible_employees:
             employee_attendances = attendances_by_employee.get(employee.id, [])
@@ -680,6 +683,12 @@ class AttendanceDashboard(models.AbstractModel):
                 "fine_hours": round(employee_fine_hours, 2),
                 "worked_hours": round(display_worked_hours, 2),
                 "has_attendance": bool(employee_attendances),
+                "missing_checkout": any(
+                    optional_value(attendance, "missing_checkout", False)
+                    or (not attendance.check_out and utc_end <= now
+                        and attendance.check_in <= unclosed_cutoff)
+                    for attendance in employee_attendances
+                ),
                 "line_id": override.id if override else False,
                 "leave_id": day_leave.id or False,
                 "leave_is_half_day": bool(day_leave and getattr(day_leave, "request_unit_half", False)),

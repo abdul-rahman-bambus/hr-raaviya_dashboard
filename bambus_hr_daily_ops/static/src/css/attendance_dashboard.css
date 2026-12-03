@@ -48,6 +48,18 @@
 
 /* Wage identity stays separate from attendance and approval status colours. */
 .o_bae_employee_info > div:first-of-type { flex-wrap:wrap; }
+
+.o_bae_employee.o_bae_missing_checkout {
+    border-inline-start: 4px solid #a05a00;
+    background: #fff8e8;
+}
+.o_bae_employee_info > .o_bae_missing_checkout_label {
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #ffecbf;
+    color: #703d00;
+    font-weight: 700;
+}
 .o_bae_action.fine.o_bae_approved { background:#85232a; color:#fff; }
 .o_bae_action.overtime.o_bae_approved { background:#203c66; color:#fff; }
 .o_bae_approved_label { display:block; font-size:11px; font-weight:600; }

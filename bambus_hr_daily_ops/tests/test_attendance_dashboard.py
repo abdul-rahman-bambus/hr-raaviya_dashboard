@@ -172,10 +172,43 @@ class TestAttendanceDashboard(TransactionCase):
         self.assertEqual(roster[employee.id]["status"], "not_marked")
         self.assertFalse(roster[employee.id]["check_in"])
         self.assertFalse(roster[employee.id]["check_out"])
+        self.assertFalse(roster[employee.id]["missing_checkout"])
         self.assertEqual(roster[employee.id]["logs"], [])
         self.assertFalse(roster[employee.id]["is_hourly"])
         self.assertGreaterEqual(dashboard["metrics"]["not_marked"], 1)
         self.assertEqual(dashboard["metrics"]["absent"], 0)
+
+    def test_missing_checkout_clears_on_single_card_refresh(self):
+        dashboard = self.env["bambus.attendance.dashboard"].with_context(tz="UTC")
+        now = fields.Datetime.now()
+        old_check_in = now - timedelta(days=2)
+        old_employee, current_employee = self.env["hr.employee"].create([
+            {"name": "Missed Checkout", "company_id": self.env.company.id},
+            {"name": "Current Shift", "company_id": self.env.company.id},
+        ])
+        old_punch, _current_punch = self.env["hr.attendance"].create([
+            {"employee_id": old_employee.id, "check_in": old_check_in},
+            {"employee_id": current_employee.id, "check_in": now},
+        ])
+
+        previous_day = dashboard.get_attendance_dashboard(old_check_in.date())
+        previous_card = next(row for row in previous_day["daily_attendance"]
+                             if row["id"] == old_employee.id)
+        self.assertTrue(previous_card["missing_checkout"])
+
+        current_day = dashboard.get_attendance_dashboard(now.date())
+        current_card = next(row for row in current_day["daily_attendance"]
+                            if row["id"] == current_employee.id)
+        self.assertFalse(current_card["missing_checkout"])
+
+        old_punch.check_out = old_check_in + timedelta(hours=8)
+        refresh = dashboard.get_attendance_dashboard(
+            old_check_in.date(), offset=0, limit=1,
+            refresh_employee_id=old_employee.id,
+        )
+        refreshed_card, = refresh["daily_attendance"]
+        self.assertEqual(refreshed_card["id"], old_employee.id)
+        self.assertFalse(refreshed_card["missing_checkout"])
 
     def test_review_line_without_punch_does_not_create_presence_or_fine(self):
         employee = self.env["hr.employee"].create({
