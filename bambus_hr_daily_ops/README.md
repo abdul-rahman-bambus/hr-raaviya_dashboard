@@ -34,6 +34,14 @@ The HRMS Employees directory and bulk list use the employee profile thumbnail
 after an employee record changes. After upgrading Daily Ops, compare a staff
 row with **View Profile**, update the employee photo, then reopen the list.
 
+## Missing checkout on Daily Attendance — 18.0.1.126.0
+
+Daily Attendance highlights an employee card in amber and shows **Missing
+Checkout** when a punch is flagged for HR correction. An open punch from a
+previous date also gets highlighted once it has been open for at least 24
+hours. To verify the highlight clears, open the flagged date, enter the
+missing checkout, and verify the employee card after saving.
+
 ## HRMS Punch Logs profile thumbnails — 18.0.1.125.0
 
 The employee column in **HRMS → Attendance → Punch Logs** uses the employee

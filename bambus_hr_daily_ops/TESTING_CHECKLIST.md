@@ -1,5 +1,12 @@
 # Attendance Automation Test Checklist
 
+## Missing checkout on Daily Attendance — 18.0.1.126.0
+
+- **23 Odoo dashboard tests** and **39 Chromium component tests** passed.
+- In isolated Odoo, a card with an older open punch showed the amber highlight.
+  A completed punch on the same date kept the standard styling. The highlight
+  cleared after the missing checkout was recorded.
+
 ## HRMS Punch Logs profile thumbnails — 18.0.1.125.0
 
 - **13 Odoo backend tests** and **38 Chromium component tests** passed.
