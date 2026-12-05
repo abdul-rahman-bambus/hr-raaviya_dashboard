@@ -125,23 +125,7 @@ class PayrollReviewReport(models.AbstractModel):
                 'net': by_code['NET'] if 'NET' in codes else None}
 
     def _payable_days(self, slip):
-        if slip.contract_id.wage_type == 'hourly':
-            # Last-computed actual attendance dates; legacy WORK100 rows may
-            # still contain scheduled days until the draft is recomputed.
-            return slip.total_worker_days
-        if not slip.worked_days_line_ids:
-            return None
-        unpaid_codes = set(self.env['hr.leave.type'].search([('unpaid', '=', True)]).mapped('code')) - {False}
-        paid_codes = set(self.env['hr.leave.type'].search([('unpaid', '=', False)]).mapped('code')) - {False}
-        ambiguous = paid_codes & unpaid_codes
-        if any(line.code in ambiguous for line in slip.worked_days_line_ids):
-            return None
-        paid_codes |= {'WORK100', 'DAYSWORKED', 'WEEKEND', 'HOLIDAYS', 'PAID_WEEKLY_OFF', 'PAID_PUBLIC_HOLIDAY'}
-        # A leave code shared by paid and unpaid types is ambiguous.
-        paid_codes -= unpaid_codes
-        if any(line.code not in paid_codes | unpaid_codes for line in slip.worked_days_line_ids):
-            return None
-        return sum(line.number_of_days for line in slip.worked_days_line_ids if line.code in paid_codes)
+        return slip._get_saved_payable_days()
 
     def _resolve_duplicate_periods(self, slips):
         """Choose one regular slip per employee/contract/period; retain refunds."""

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from odoo import models, fields, api
+from odoo import _, models, fields, api
 from datetime import datetime, timedelta, time
 from odoo.tools import DEFAULT_SERVER_DATETIME_FORMAT
 
@@ -51,6 +51,78 @@ class HrPayslip(models.Model):
             slip.basic_pay = basic
             slip.gross_pay = sum(slip.line_ids.filtered(lambda line: line.code == 'GROSS').mapped('total'))
             slip.net_pay = sum(slip.line_ids.filtered(lambda line: line.code == 'NET').mapped('total'))
+
+    def _get_saved_payable_days(self):
+        self.ensure_one()
+        if self.contract_id.wage_type == 'hourly':
+            return self.total_worker_days
+        rows = self.worked_days_line_ids
+        if not rows:
+            return None
+        leave_types = self.env['hr.leave.type'].search([('code', '!=', False)])
+        unpaid_types = leave_types.filtered('unpaid')
+        unpaid = set(unpaid_types.mapped('code'))
+        paid = set((leave_types - unpaid_types).mapped('code'))
+        codes = set(rows.mapped('code'))
+        if codes & paid & unpaid:
+            return None
+        paid.update({'WORK100', 'DAYSWORKED', 'WEEKEND', 'HOLIDAYS',
+                     'PAID_WEEKLY_OFF', 'PAID_PUBLIC_HOLIDAY'})
+        paid -= unpaid
+        if codes - (paid | unpaid):
+            return None
+        return sum(row.number_of_days for row in rows if row.code in paid)
+
+    def _employee_payslip_print_data(self):
+        """Present saved salary lines without evaluating any salary rules."""
+        self.ensure_one()
+        contract = self.contract_id
+        basis = {
+            'monthly': (_('Monthly salary'), contract.wage),
+            'daily': (_('Daily rate'), contract.daily_wage),
+            'hourly': (_('Hourly rate'), contract.hourly_rate),
+        }.get(contract.wage_type)
+        sign = -1 if self.credit_note else 1
+        totals = defaultdict(float)
+        earnings = []
+        deductions = []
+        for line in self.line_ids.sorted(lambda line: (line.sequence, line.id)):
+            total = sign * line.total
+            if line.code in ('GROSS', 'NET'):
+                totals[line.code] += total
+                continue
+            category = line.category_id
+            while category and category.code not in ('DED', 'GROSS', 'NET'):
+                category = category.parent_id
+            if category.code in ('GROSS', 'NET'):
+                continue
+            if category.code == 'DED':
+                totals['deductions'] += total
+                target = deductions
+            else:
+                target = earnings
+            if line.appears_on_payslip and not self.company_id.currency_id.is_zero(total):
+                target.append((line.name, total))
+
+        gross = totals.get('GROSS')
+        net = totals.get('NET')
+        raw_deductions = totals['deductions']
+        # Both positive and negative deduction lines exist on saved slips.
+        deduction_sign = -1
+        if gross is not None and net is not None:
+            if self.company_id.currency_id.is_zero(gross - net - raw_deductions):
+                deduction_sign = 1
+        deduction_total = deduction_sign * raw_deductions if raw_deductions else 0.0
+        return {
+            'basis': basis,
+            'payable_days': self._get_saved_payable_days(),
+            'hourly': contract.wage_type == 'hourly',
+            'earnings': earnings,
+            'deductions': [(name, deduction_sign * amount) for name, amount in deductions],
+            'gross': gross,
+            'total_deductions': deduction_total if self.line_ids else None,
+            'net': net,
+        }
 
 
     def action_compute_sheet(self):

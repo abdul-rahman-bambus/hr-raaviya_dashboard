@@ -6,6 +6,16 @@ revisions. The root README describes the coordinated attendance and report flow.
 Runtime warning cleanup uses **18.0.4.17.0**; the bulk confirmation feature below
 remains available. See [the coordinated warning-cleanup upgrade](../bambus_hr_daily_ops/docs/RUNTIME_WARNINGS.md).
 
+## Employee payslip PDF
+
+Upgrade **custom_hr_payroll to 18.0.4.19.0** and open an existing payslip.
+Choose **Print → Payslip Details** to see the employee, period, current
+contract rate, saved payable days or hours, earnings, deductions, and net
+payable. The rate describes the current contract. The printed amounts come
+from the saved salary lines, including for finalized slips and credit notes.
+Printing performs no salary computation. The separate Contribution Register
+report remains available through its existing workflow.
+
 ## Bulk confirmation of reviewed payslips
 
 Upgrade **custom_hr_payroll to 18.0.4.16.0**, restart Odoo and refresh the client.
