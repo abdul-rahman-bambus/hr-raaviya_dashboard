@@ -1,6 +1,6 @@
 {
     'name': 'HR Payroll Custom Enhancements',
-    'version': '18.0.4.18.0',
+    'version': '18.0.4.19.0',
     'description': 'Contract wage types, payroll attendance helpers, salary revisions and reviewed bulk payslip confirmation.',
     'summary': 'Custom payroll with template-driven attendance and hourly & monthly wage logic.',
     'author': 'Bambus Technologies',
@@ -17,6 +17,7 @@
         'data/employee_sequence.xml',
         # 'data/hr_salary_rules.xml',
         'report/employee_report_view.xml',
+        'report/employee_payslip.xml',
         'views/res_config_settings_view.xml',
         'views/hr_contract_view.xml',
         'wizard/hr_contract_wizard_views.xml',
