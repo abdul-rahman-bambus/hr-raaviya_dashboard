@@ -24,8 +24,8 @@ minutes, fixed 100/hour. Weekly-off work: all hours. Holiday work: all hours
 as overtime, 1x salary. Add 26 October as a test-calendar public holiday.
 
 Hourly uses a separate template: no OT/fine rules, template hourly-cap override
-enabled, cap zero (unlimited). The paid-unworked switches remain Monthly-only,
-even when Monthly and Daily share a template.
+enabled, cap zero (unlimited). Normal public-holiday credit applies to Monthly
+and Daily contracts. Normal weekly-off credit applies to Monthly contracts.
 
 ## Baseline entries
 
@@ -51,8 +51,8 @@ Draft. Include Draft when exporting Payslip Summary. No adjustments approved.
 | Regular worked equivalents | 3.5 | 3.5 | n/a |
 | Completed attended dates | 4 | 4 | 4 |
 | Paid unworked Sunday | 1,000 | 0 | 0 |
-| Paid unworked holiday | 1,000 | 0 | 0 |
-| Basic / Net | 5,500 | 3,500 | 2,800 |
+| Paid unworked holiday | 1,000 | 1,000 | 0 |
+| Basic / Net | 5,500 | 4,500 | 2,800 |
 
 Compare Salary Computation, Basic/Gross/Net header fields, and the exported row.
 Do not add Other Allowances to OT/PH twice; it now excludes those components.
@@ -63,8 +63,8 @@ Return to baseline before each independent test. Recompute the existing draft.
 
 | Test | Change and expected result |
 | --- | --- |
-| Correct a half day | Add 14:00–18:00 on 21 October: Monthly 6,000; Daily 4,000; Hourly 3,200. Remove it and recompute: restore baseline. |
-| Disable paid public holiday | Monthly 4,500; Daily/Hourly unchanged. Restore the switch. |
+| Correct a half day | Add 14:00–18:00 on 21 October: Monthly 6,000; Daily 5,000; Hourly 3,200. Remove it and recompute to restore baseline. |
+| Disable paid public holiday | Monthly 4,500 and Daily 3,500. Hourly stays at 2,800. Restore the switch. |
 | Disable paid weekly off | Monthly 4,500; Daily/Hourly unchanged. Restore the switch. |
 | Missing checkout | An open Hourly punch on 22 October adds no billable hours/completed attendance date. Closing it for two actual hours adds 200 and one date after Compute Sheet. |
 | Multiple sessions | Split a day's punches into more nonoverlapping sessions with the same total hours: hourly earnings/day count unchanged. |

@@ -253,7 +253,7 @@ class TestHourlyPayrollRefresh(TransactionCase):
         self.env['resource.calendar.leaves'].create({'name': 'Manual scenario public holiday',
             'calendar_id': self.calendar.id, 'date_from': '2026-10-25 18:30:00',
             'date_to': '2026-10-26 18:29:59'})
-        for basis, baseline, corrected in [('monthly', 5500, 6000), ('daily', 3500, 4000), ('hourly', 2800, 3200)]:
+        for basis, baseline, corrected in [('monthly', 5500, 6000), ('daily', 4500, 5000), ('hourly', 2800, 3200)]:
             with self.subTest(wage_type=basis):
                 employee, contract = self.employee(basis)
                 contract.write({'wage': 31000, 'daily_wage': 1000, 'hourly_rate': 100,
@@ -274,6 +274,7 @@ class TestHourlyPayrollRefresh(TransactionCase):
                     'payslip_status': 'draft', 'employee_ids': [(6, 0, employee.ids)]})
                 row = self.env['report.hr_payslip_excel_report.payroll_review']._data(wizard)['register'][0]
                 self.assertEqual((row['basic'], row['net']), (baseline, baseline))
+                self.assertEqual(row['paid_holiday_days'], int(basis in ('monthly', 'daily')))
                 if basis == 'hourly':
                     self.assertEqual((row['present'], row['payable_days']), (4, 4))
                 extra = self.punch(employee, '2026-10-21', 4, start_hour=8.5)
@@ -284,7 +285,7 @@ class TestHourlyPayrollRefresh(TransactionCase):
                 self.assertEqual(self.net(slip), baseline)
                 self.template.monthly_paid_public_holiday = False
                 slip.action_compute_sheet()
-                self.assertEqual(self.net(slip), baseline - (1000 if basis == 'monthly' else 0))
+                self.assertEqual(self.net(slip), baseline - (1000 if basis in ('monthly', 'daily') else 0))
                 self.template.monthly_paid_public_holiday = True
                 self.template.monthly_paid_weekly_off = False
                 slip.action_compute_sheet()

@@ -236,7 +236,7 @@
                         </page>
                         <page string="Public Holiday Policy">
                             <div class="alert alert-info" role="alert">
-                                Enable Paid Public Holidays to give Monthly employees normal
+                                Enable Paid Public Holidays to give Monthly and Daily employees normal
                                 day credit even without attendance. Work on that day is an
                                 additional earning under the holiday policy, subject to HR review.
                             </div>

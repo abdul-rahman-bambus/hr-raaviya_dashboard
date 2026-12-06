@@ -226,7 +226,7 @@ class HrEmployee(models.Model):
             row['status_label'] = status_labels[line.status]
 
         service = self.env['bambus.attendance.dashboard']
-        # Match the daily dashboard's derived Monthly paid-day statuses without
+        # Match the daily dashboard's derived paid-day statuses without
         # creating punches, leave requests or review records.
         day = month_start
         while day <= month_end:

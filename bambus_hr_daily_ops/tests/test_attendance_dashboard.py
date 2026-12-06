@@ -899,6 +899,12 @@ class TestAttendanceDashboard(TransactionCase):
         template.monthly_paid_public_holiday = True
         self.assertEqual(status('2026-10-19')['status'], 'paid_public_holiday')
         contract.wage_type = 'daily'
+        self.assertEqual(status('2026-10-19')['status'], 'paid_public_holiday')
+        self.assertEqual(status('2026-10-18')['status'], 'not_marked')
+        template.monthly_paid_public_holiday = False
+        self.assertEqual(status('2026-10-19')['status'], 'not_marked')
+        template.monthly_paid_public_holiday = True
+        contract.wage_type = 'hourly'
         self.assertEqual(status('2026-10-19')['status'], 'not_marked')
         contract.wage_type = 'monthly'
         contract.date_end = '2026-10-17'

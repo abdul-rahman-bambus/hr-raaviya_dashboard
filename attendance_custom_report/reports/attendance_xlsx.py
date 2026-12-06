@@ -87,6 +87,7 @@ class AttendanceXlsxReport(models.AbstractModel):
         CalendarLeave = self.env["resource.calendar.leaves"].sudo()
         leaves = CalendarLeave.search([
             ("resource_id", "=", False),
+            ("company_id", "in", [False, emp.company_id.id]),
             "|",
             ("calendar_id", "=", cal.id),
             ("calendar_id", "=", False),

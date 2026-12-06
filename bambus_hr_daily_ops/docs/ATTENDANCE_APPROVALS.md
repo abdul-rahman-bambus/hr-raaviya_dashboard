@@ -283,7 +283,8 @@ automatically rewritten by the upgrade. Reports retain the same precedence.
 ### Paid-day dashboard labels
 
 On dates without punches, leave or an explicit HR status, the attendance dashboard
-shows **Paid Weekly Off** or **Paid Public Holiday** for eligible Monthly contracts.
+shows **Paid Weekly Off** for eligible Monthly contracts and **Paid Public Holiday**
+for eligible Monthly and Daily contracts.
 It uses payroll's effective employee/company template, paid-day switches, contract
 dates and holiday calendar. A public holiday takes precedence over a weekly off;
 if holiday payment is disabled, an overlapping Sunday does not become a paid
@@ -297,8 +298,8 @@ Upgrade `bambus_hr_daily_ops` to `18.0.1.82.0` and reload the web client.
 
 On **Attendance**, find the employee and date, then select **Withhold Paid Day**.
 Enter a required reason and select **Confirm**. Cancel saves nothing. The action
-is available for eligible Monthly weekly offs/public holidays; it does not disable
-the template for other employees or dates.
+applies to eligible Monthly weekly offs and eligible Monthly or Daily public holidays.
+The exception is scoped to the selected employee and date.
 
 - No punches: the status immediately becomes **Unpaid Weekly Off** or
   **Unpaid Public Holiday**, rather than Not Marked.

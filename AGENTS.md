@@ -31,8 +31,8 @@ Read the root README and the affected module documentation before changing behav
   financial decisions. Unchanged proposal refresh must not invalidate open reviews.
 - Resolve templates per attendance date: effective employee template, effective
   company template, then legacy fallback. Respect company and contract boundaries.
-- Paid Weekly Offs and Paid Public Holidays give normal paid-day credit to Monthly
-  contracts only, despite the shortened labels. Keep underlying field names and
+- Paid Weekly Offs give normal paid-day credit to Monthly contracts. Paid Public
+  Holidays give it to Monthly and Daily contracts. Keep underlying field names and
   saved values stable. Weekly-off credit defaults on; public-holiday credit defaults
   off. Neither creates leave requests or consumes leave balances.
 - Dashboard paid-day statuses are derived using payroll eligibility helpers; only
