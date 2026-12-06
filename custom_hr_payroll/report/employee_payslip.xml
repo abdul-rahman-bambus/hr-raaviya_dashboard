@@ -73,7 +73,7 @@
                     </tr>
                 </table>
 
-                <t t-if="attendance_rows">
+                <t t-if="attendance_rows or summary['absence_days']">
                     <h3>Attendance and leave</h3>
                     <table class="slip-lines o_ignore_layout_styling">
                         <thead>
@@ -81,9 +81,20 @@
                         </thead>
                         <tbody>
                             <tr t-foreach="attendance_rows" t-as="row">
-                                <td><span t-field="row.name"/></td>
+                                <td>
+                                    <span t-field="row.name"/>
+                                    <small class="slip-muted" t-if="row.code in summary['paid_leave_codes']"> · Paid leave</small>
+                                    <small class="slip-muted" t-elif="row.code in summary['unpaid_leave_codes']"> · Unpaid leave</small>
+                                </td>
                                 <td class="slip-right"><span t-field="row.number_of_days" t-options="{'precision': 2}"/></td>
                                 <td class="slip-right"><span t-field="row.number_of_hours" t-options="{'widget': 'float_time'}"/></td>
+                            </tr>
+                            <tr t-if="summary['absence_days']">
+                                <td>Absent days <small class="slip-muted">· Current attendance</small></td>
+                                <td class="slip-right">
+                                    <span t-out="summary['absence_days']" t-options="{'widget': 'float', 'precision': 2}"/>
+                                </td>
+                                <td class="slip-right">—</td>
                             </tr>
                         </tbody>
                     </table>

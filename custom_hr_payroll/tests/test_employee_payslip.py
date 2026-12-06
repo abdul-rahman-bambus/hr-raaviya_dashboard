@@ -1,5 +1,9 @@
+from datetime import date
+from unittest.mock import patch
+
 from lxml import html
 
+from odoo import Command, fields
 from odoo.tests.common import TransactionCase
 
 
@@ -100,3 +104,65 @@ class TestEmployeePayslip(TransactionCase):
         self.save_lines(slip, {'BASIC_MONTHLY': 600, 'LF': -20, 'GROSS': 600, 'NET': 580})
         summary = slip._employee_payslip_print_data()
         self.assertEqual((summary['gross'], summary['total_deductions'], summary['net']), (-600, -20, -580))
+
+    def test_printed_absences_and_leave_keep_saved_pay_unchanged(self):
+        slip = self.slip('daily')
+        slip.write({'date_from': '2026-11-02', 'date_to': '2026-11-09'})
+        calendar = self.env['resource.calendar'].create({
+            'name': 'Payslip absence fixture', 'tz': 'UTC',
+            'attendance_ids': [
+                Command.create({'name': period, 'dayofweek': str(weekday),
+                                'day_period': period, 'hour_from': start, 'hour_to': end})
+                for weekday in range(5)
+                for period, start, end in (('morning', 9, 13), ('afternoon', 13, 17))
+            ],
+        })
+        slip.contract_id.resource_calendar_id = calendar
+        self.employee.resource_calendar_id = calendar
+        self.env['hr.attendance'].create([
+            {'employee_id': self.employee.id, 'check_in': '2026-11-02 09:00:00',
+             'check_out': '2026-11-02 11:00:00'},
+            {'employee_id': self.employee.id, 'check_in': '2026-11-09 09:00:00'},
+        ])
+        self.env['resource.calendar.leaves'].create({
+            'name': 'Payslip fixture public holiday', 'calendar_id': calendar.id,
+            'company_id': slip.company_id.id,
+            'date_from': '2026-11-05 00:00:00', 'date_to': '2026-11-06 00:00:00',
+        })
+        for code, name, is_unpaid, leave_date, days in (
+            ('PDF_PAID', 'Annual Leave', False, '2026-11-04', 0.5),
+            ('PDF_UNPAID', 'Personal Leave', True, '2026-11-06', 1),
+        ):
+            leave_type = self.env['hr.leave.type'].create({
+                'name': name, 'code': code, 'unpaid': is_unpaid,
+                'requires_allocation': 'no', 'leave_validation_type': 'no_validation',
+                'request_unit': 'half_day' if days == 0.5 else 'day',
+            })
+            leave = self.env['hr.leave'].create({
+                'employee_id': self.employee.id, 'holiday_status_id': leave_type.id,
+                'request_date_from': leave_date, 'request_date_to': leave_date,
+                'request_unit_half': days == 0.5,
+            })
+            self.assertEqual(leave.state, 'validate')
+            self.env['hr.payslip.worked.days'].create({
+                'payslip_id': slip.id, 'contract_id': slip.contract_id.id, 'code': code,
+                'name': name, 'number_of_days': days, 'number_of_hours': days * 8,
+            })
+        self.save_lines(slip, {'BASIC_DAILY': 442.5, 'GROSS': 442.5, 'NET': 442.5})
+
+        with patch.object(fields.Date, 'context_today', return_value=date(2026, 11, 10)):
+            self.assertEqual(slip._get_printed_absence_days(), 1.5)
+            if 'bambus.attendance.day.review' in self.env:
+                self.env['bambus.attendance.day.review'].create({
+                    'employee_id': self.employee.id, 'company_id': slip.company_id.id,
+                    'date': '2026-11-02', 'status': 'absent', 'attendance_status_manual': True,
+                })
+                self.assertEqual(slip._get_printed_absence_days(), 2.5)
+            report = self.env.ref('hr_payroll_community.hr_payslip_report_action')
+            rendered, _format = report._render_qweb_html(report.report_name, slip.ids)
+        report_text = ' '.join(html.fromstring(rendered).text_content().split())
+        self.assertIn('Absent days · Current attendance', report_text)
+        self.assertIn('Annual Leave · Paid leave', report_text)
+        self.assertIn('Personal Leave · Unpaid leave', report_text)
+        self.assertEqual(slip._get_saved_payable_days(), 0.5)
+        self.assertEqual(slip.net_pay, 442.5)

@@ -52,26 +52,85 @@ class HrPayslip(models.Model):
             slip.gross_pay = sum(slip.line_ids.filtered(lambda line: line.code == 'GROSS').mapped('total'))
             slip.net_pay = sum(slip.line_ids.filtered(lambda line: line.code == 'NET').mapped('total'))
 
-    def _get_saved_payable_days(self):
+    def _payslip_leave_codes(self):
+        leave_types = self.env['hr.leave.type'].search([('code', '!=', False)])
+        unpaid_types = leave_types.filtered('unpaid')
+        return set((leave_types - unpaid_types).mapped('code')), set(unpaid_types.mapped('code'))
+
+    def _get_saved_payable_days(self, leave_codes=None):
         self.ensure_one()
         if self.contract_id.wage_type == 'hourly':
             return self.total_worker_days
         rows = self.worked_days_line_ids
         if not rows:
             return None
-        leave_types = self.env['hr.leave.type'].search([('code', '!=', False)])
-        unpaid_types = leave_types.filtered('unpaid')
-        unpaid = set(unpaid_types.mapped('code'))
-        paid = set((leave_types - unpaid_types).mapped('code'))
+        paid, unpaid = leave_codes if leave_codes is not None else self._payslip_leave_codes()
         codes = set(rows.mapped('code'))
         if codes & paid & unpaid:
             return None
-        paid.update({'WORK100', 'DAYSWORKED', 'WEEKEND', 'HOLIDAYS',
-                     'PAID_WEEKLY_OFF', 'PAID_PUBLIC_HOLIDAY'})
-        paid -= unpaid
+        paid = (paid | {'WORK100', 'DAYSWORKED', 'WEEKEND', 'HOLIDAYS',
+                        'PAID_WEEKLY_OFF', 'PAID_PUBLIC_HOLIDAY'}) - unpaid
         if codes - (paid | unpaid):
             return None
         return sum(row.number_of_days for row in rows if row.code in paid)
+
+    def _get_printed_absence_days(self):
+        """Read current scheduled absence for an accessible payslip's employee."""
+        self.ensure_one()
+        self.check_access('read')
+        employee = self.employee_id
+        contract = self.contract_id
+        calendar = contract.resource_calendar_id or employee.resource_calendar_id
+        if not (employee and contract and calendar and employee.resource_id):
+            return 0.0
+        tz = pytz.timezone(calendar.tz or 'UTC')
+        first = max(self.date_from, contract.date_start or self.date_from)
+        today = fields.Date.context_today(self.with_context(tz=tz.zone))
+        last = min(self.date_to, contract.date_end or self.date_to, today - timedelta(days=1))
+        if last < first:
+            return 0.0
+        start = tz.localize(datetime.combine(first, time.min))
+        end = tz.localize(datetime.combine(last + timedelta(days=1), time.min))
+        start_utc = start.astimezone(pytz.UTC).replace(tzinfo=None)
+        end_utc = end.astimezone(pytz.UTC).replace(tzinfo=None)
+
+        # Payroll officers can print authorized slips without attendance or
+        # time-off officer permissions. Only read the slip employee and period.
+        calendar = calendar.sudo()
+        resource = employee.resource_id.sudo()
+        company_scope = [('time_type', '=', 'leave'), ('company_id', 'in', [False, self.company_id.id])]
+        holidays = calendar._leave_intervals_batch(
+            start, end, domain=company_scope + [('resource_id', '=', False)], tz=tz,
+        )[False]
+        schedule = calendar._attendance_intervals_batch(start, end, resources=resource, tz=tz)[resource.id] - holidays
+        leave = calendar._leave_intervals_batch(start, end, resources=resource, tz=tz,
+            domain=company_scope + [('resource_id', '=', resource.id), ('holiday_id.state', '=', 'validate')],
+        )[resource.id]
+        punches = self.env['hr.attendance'].sudo().search([
+            ('employee_id', '=', employee.id), ('check_in', '>=', start_utc),
+            ('check_in', '<', end_utc),
+        ])
+        punched_days = {punch.check_in.replace(tzinfo=pytz.UTC).astimezone(tz).date() for punch in punches}
+        marked_absent = set()
+        if 'bambus.attendance.day.review' in self.env:
+            marked_absent = set(self.env['bambus.attendance.day.review'].sudo().search([
+                ('employee_id', '=', employee.id), ('company_id', '=', self.company_id.id),
+                ('date', '>=', first), ('date', '<=', last),
+                ('attendance_status_manual', '=', True), ('status', '=', 'absent'),
+            ]).mapped('date'))
+
+        scheduled_seconds = defaultdict(float)
+        for begin, stop, _records in schedule:
+            scheduled_seconds[begin.date()] += (stop - begin).total_seconds()
+        uncovered_seconds = defaultdict(float)
+        for begin, stop, _records in schedule - leave:
+            uncovered_seconds[begin.date()] += (stop - begin).total_seconds()
+        return sum(
+            uncovered_seconds[day] / seconds
+            for day, seconds in scheduled_seconds.items()
+            if seconds > 0 and (day not in punched_days or day in marked_absent)
+            and not employee._is_attendance_weekly_off(day)
+        )
 
     def _employee_payslip_print_data(self):
         """Present saved salary lines without evaluating any salary rules."""
@@ -113,9 +172,13 @@ class HrPayslip(models.Model):
             if self.company_id.currency_id.is_zero(gross - net - raw_deductions):
                 deduction_sign = 1
         deduction_total = deduction_sign * raw_deductions if raw_deductions else 0.0
+        paid_leave, unpaid_leave = self._payslip_leave_codes()
         return {
             'basis': basis,
-            'payable_days': self._get_saved_payable_days(),
+            'payable_days': self._get_saved_payable_days((paid_leave, unpaid_leave)),
+            'paid_leave_codes': paid_leave - unpaid_leave,
+            'unpaid_leave_codes': unpaid_leave - paid_leave,
+            'absence_days': self._get_printed_absence_days(),
             'hourly': contract.wage_type == 'hourly',
             'earnings': earnings,
             'deductions': [(name, deduction_sign * amount) for name, amount in deductions],
