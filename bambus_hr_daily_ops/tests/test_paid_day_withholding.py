@@ -146,6 +146,35 @@ class TestPaidDayWithholding(TransactionCase):
         slip.action_compute_sheet()
         self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_days')), 2)
 
+    def test_daily_public_holidays_credit_and_withhold_one_day_at_the_daily_rate(self):
+        self.contract.write({'wage_type': 'daily', 'daily_wage': 885})
+        for day in ('2026-10-17', '2026-10-20'):
+            self.env['resource.calendar.leaves'].create({
+                'name': 'Additional paid holiday', 'calendar_id': self.calendar.id,
+                'date_from': f'{day} 00:00:00', 'date_to': f'{day} 23:59:59',
+            })
+        other_company = self.env['res.company'].create({'name': 'Other holiday company'})
+        self.env['resource.calendar.leaves'].with_company(other_company).create({
+            'name': 'Other company holiday',
+            'date_from': '2026-10-21 00:00:00', 'date_to': '2026-10-21 23:59:59',
+        })
+        slip = self.slip()
+        slip.write({'date_from': '2026-10-17', 'date_to': '2026-10-21'})
+        slip.action_compute_sheet()
+        credit = slip.worked_days_line_ids.filtered(lambda row: row.code == 'PAID_PUBLIC_HOLIDAY')
+        self.assertEqual((credit.number_of_days, credit.number_of_hours), (3, 0))
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_regular_pay_amount), (3, 2655))
+        self.assertEqual(self.row('2026-10-19')['status'], 'paid_public_holiday')
+        self.assertEqual(self.row('2026-10-21')['status'], 'not_marked')
+        self.assertEqual(self.row('2026-10-18')['status'], 'not_marked')
+        self.decide('2026-10-19', 'public_holiday')
+        slip.action_compute_sheet()
+        self.assertEqual(self.row('2026-10-19')['status'], 'unpaid_public_holiday')
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_regular_pay_amount), (2, 1770))
+        self.decide('2026-10-19', 'public_holiday', 'restore')
+        slip.action_compute_sheet()
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_regular_pay_amount), (3, 2655))
+
     def test_withheld_work_without_ot_policy_does_not_fall_back_to_calendar_days(self):
         self.template.write({'overtime_enabled': False, 'weekly_off_overtime_policy': 'disabled',
                              'monthly_paid_public_holiday': False})

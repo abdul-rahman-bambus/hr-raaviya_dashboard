@@ -14,7 +14,7 @@ class AttendanceDashboard(models.AbstractModel):
     @api.model
     def _paid_day_info(self, employee, day, contract, holidays_by_schedule=None):
         info = {"kind": False, "eligible": False, "withheld": False, "reason": ""}
-        if not contract or contract.wage_type != "monthly":
+        if not contract or contract.wage_type not in ("monthly", "daily"):
             return info
         tzname = contract.resource_calendar_id.tz or self.env.user.tz or "UTC"
         if holidays_by_schedule is None:
@@ -25,7 +25,7 @@ class AttendanceDashboard(models.AbstractModel):
         if day in holidays_by_schedule[key]:
             kind = "public_holiday"
             eligible = employee._is_paid_attendance_public_holiday(day, contract, ignore_withholding=True)
-        elif employee._is_attendance_weekly_off(day):
+        elif contract.wage_type == "monthly" and employee._is_attendance_weekly_off(day):
             kind = "weekly_off"
             eligible = employee._is_paid_attendance_weekly_off(day, contract, ignore_withholding=True)
         else:

@@ -319,11 +319,11 @@ class TestUnifiedAttendanceReview(TransactionCase):
                 if holiday:
                     leave.unlink()
 
-    def test_monthly_paid_special_days_keep_base_and_pay_approved_work_separately(self):
+    def test_paid_special_days_keep_base_and_pay_approved_work_separately(self):
         self.template.monthly_paid_public_holiday = True
-        for holiday in (False, True):
-            with self.subTest(holiday=holiday):
-                employee, contract, line = self.worker('monthly', attendance=False)
+        for basis, holiday in (('monthly', False), ('monthly', True), ('daily', True)):
+            with self.subTest(wage_type=basis, holiday=holiday):
+                employee, contract, line = self.worker(basis, attendance=False)
                 if holiday:
                     leave = self.env['resource.calendar.leaves'].create({
                         'name': 'Paid Test Holiday', 'calendar_id': self.calendar.id,
@@ -371,9 +371,9 @@ class TestUnifiedAttendanceReview(TransactionCase):
         self.assertEqual(slip.paid_public_holiday_days, 1)
         contract.date_start = '2026-09-28'
         self.assertEqual(slip.paid_public_holiday_days, 0)
-        for basis in ('daily', 'hourly'):
+        for basis, expected_days in (('daily', 1), ('hourly', 0)):
             employee, contract, line = self.worker(basis, attendance=False)
-            self.assertEqual(self.slip(employee, contract).paid_public_holiday_days, 0)
+            self.assertEqual(self.slip(employee, contract).paid_public_holiday_days, expected_days)
 
     def test_compute_sheet_refreshes_generated_days_and_preserves_custom_rows(self):
         employee, contract, line = self.worker('monthly', attendance=False)

@@ -110,7 +110,7 @@ class AttendanceAutomationTemplate(models.Model):
             "from Paid Weekly Offs, which controls normal paid-day credit for Monthly employees.")
     monthly_paid_public_holiday = fields.Boolean(
         string="Paid Public Holidays", default=False,
-        help="Credit one normal paid day for Monthly employees on public holidays, "
+        help="Credit one normal paid day for Monthly and Daily employees on public holidays, "
              "with or without attendance. Approved holiday work is paid separately. "
              "No leave request or leave balance is created.",
     )
@@ -401,7 +401,8 @@ class HrEmployee(models.Model):
     def _is_paid_attendance_public_holiday(self, day, contract, ignore_withholding=False):
         self.ensure_one()
         day = fields.Date.to_date(day)
-        if not (contract and contract.wage_type == 'monthly'
+        if not (contract and contract.employee_id == self and contract.company_id == self.company_id
+                and contract.wage_type in ('monthly', 'daily')
                 and (not contract.date_start or day >= contract.date_start)
                 and (not contract.date_end or day <= contract.date_end)):
             return False

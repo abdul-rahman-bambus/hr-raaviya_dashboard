@@ -1,5 +1,14 @@
 # Bambus HR Daily Ops
 
+## Paid public holidays for Daily contracts
+
+Upgrade **Attendance OT/Fine 18.0.3.44.0** and **Daily Ops 18.0.1.128.0**.
+When the effective template enables **Paid Public Holidays**, an eligible
+Daily employee receives one normal day at the contract's daily rate. An
+unworked holiday shows **Paid Public Holiday** in Daily Attendance and
+**Paid Public Holiday Credit** on the recomputed draft payslip. Approved
+holiday work is handled separately by the holiday work rules.
+
 ## Late & OT Approvals
 
 In **Daily Ops 18.0.1.115.0**, the Late & OT Approvals filter shows each employee
@@ -449,7 +458,7 @@ review and draft-payslip recomputation.
 | --- | --- |
 | Paid Weekly Offs | Normal paid-day credit for eligible Monthly employees |
 | Weekly Off Policy | Additional earnings proposed for actual weekly-off work |
-| Paid Public Holidays | Normal paid-holiday credit for eligible Monthly employees |
+| Paid Public Holidays | Normal paid-holiday credit for eligible Monthly and Daily employees |
 | Public Holiday Policy | Additional earnings proposed for actual holiday work |
 
 The booleans and work policies are independent. Not Payable suppresses additional
@@ -498,7 +507,8 @@ Finalized salary lines are not rewritten automatically.
 ### Paid-day dashboard labels
 
 On dates without punches, leave or an explicit HR status, the attendance dashboard
-shows **Paid Weekly Off** or **Paid Public Holiday** for eligible Monthly contracts.
+shows **Paid Weekly Off** for eligible Monthly contracts and **Paid Public Holiday**
+for eligible Monthly and Daily contracts.
 It uses payroll's effective employee/company template, paid-day switches, contract
 dates and holiday calendar. A public holiday takes precedence over a weekly off;
 if holiday payment is disabled, an overlapping Sunday does not become a paid
@@ -513,8 +523,8 @@ Upgrade `bambus_hr_daily_ops` to `18.0.1.82.0` and reload the web client.
 
 On **Attendance**, find the employee and date, then select **Withhold Paid Day**.
 Enter a required reason and select **Confirm**. Cancel saves nothing. The action
-is available for eligible Monthly weekly offs/public holidays; it does not disable
-the template for other employees or dates.
+applies to eligible Monthly weekly offs and eligible Monthly or Daily public holidays.
+The exception is scoped to the selected employee and date.
 
 - No punches: the status immediately becomes **Unpaid Weekly Off** or
   **Unpaid Public Holiday**, rather than Not Marked.

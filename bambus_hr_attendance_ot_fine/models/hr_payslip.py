@@ -153,6 +153,7 @@ class HrPayslip(models.Model):
     def _get_public_holiday_dates(self, contract, date_from, date_to, tzname):
         """Return schedule-specific and database-wide public holiday dates."""
         calendar = contract.resource_calendar_id if contract else False
+        company = contract.company_id if contract else self.env.company
         domain = [
             ("resource_id", "=", False),
             ("date_from", "<=", fields.Datetime.to_string(
@@ -172,6 +173,7 @@ class HrPayslip(models.Model):
             ]
         else:
             domain.append(("calendar_id", "=", False))
+        domain.append(("company_id", "in", [False, company.id]))
         leaves = self.env["resource.calendar.leaves"].sudo().search(domain)
         dates = set()
         for leave in leaves:
@@ -490,15 +492,16 @@ class HrPayslip(models.Model):
                     fine_h = fine_amt = 0.0
 
                 # Normal pay and additional approved OT are independent buckets.
-                # Paid Monthly special days retain normal credit even when worked.
+                # Paid special days retain normal credit even when worked.
                 if (contract and contract.wage_type in ('daily', 'monthly')
                         and (not contract.date_start or d >= contract.date_start)
                         and (not contract.date_end or d <= contract.date_end)):
                     day_rate = contract.daily_wage if contract.wage_type == 'daily' else contract._get_monthly_daily_rate(d)
                     hours_per_day = contract.resource_calendar_id.hours_per_day or 8.0
-                    withheld = ((is_weekend and emp._is_paid_day_withheld(d, 'weekly_off'))
+                    withheld = ((is_weekend and contract.wage_type == 'monthly'
+                                 and emp._is_paid_day_withheld(d, 'weekly_off'))
                                 or (is_holiday and emp._is_paid_day_withheld(d, 'public_holiday')))
-                    if contract.wage_type == 'monthly' and withheld:
+                    if withheld:
                         # A saved HR rejection removes normal special-day pay,
                         # including the worked-hours fallback; OT stays separate.
                         if is_holiday:
