@@ -90,7 +90,7 @@
                                 <td class="slip-right"><span t-field="row.number_of_hours" t-options="{'widget': 'float_time'}"/></td>
                             </tr>
                             <tr t-if="summary['absence_days']">
-                                <td>Absent days <small class="slip-muted">· Current attendance</small></td>
+                                <td>Absent days</td>
                                 <td class="slip-right">
                                     <span t-out="summary['absence_days']" t-options="{'widget': 'float', 'precision': 2}"/>
                                 </td>

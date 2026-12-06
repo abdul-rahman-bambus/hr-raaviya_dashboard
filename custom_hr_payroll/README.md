@@ -8,7 +8,7 @@ remains available. See [the coordinated warning-cleanup upgrade](../bambus_hr_da
 
 ## Employee payslip PDF
 
-Upgrade **custom_hr_payroll to 18.0.4.20.0** and open an existing payslip.
+Upgrade **custom_hr_payroll to 18.0.4.21.0** and open an existing payslip.
 Choose **Print → Payslip Details** to see the employee, period, current
 contract rate, saved payable days or hours, earnings, deductions, and net
 payable. The rate describes the current contract. The printed amounts come
