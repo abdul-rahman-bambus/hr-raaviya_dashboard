@@ -172,7 +172,8 @@ class TestPaidDayWithholding(TransactionCase):
         self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot), (3, 2))
         self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 3 / 31)
 
-        self.decide(day, 'regular', reason='Exclude normal pay for this date')
+        self.decide(day, 'regular', reason='')
+        self.assertFalse(self.employee._get_paid_day_decision(day, 'regular').reason)
         with self.assertRaises(UserError):
             self.decide(day, 'regular')
         slip.action_compute_sheet()
@@ -204,6 +205,39 @@ class TestPaidDayWithholding(TransactionCase):
         slip.action_compute_sheet()
         self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot, slip.total_regular_pay_amount), (0, 0, 0))
         self.assertEqual(slip.worked_days_line_ids.code, 'DAYSWORKED')
+
+    def test_deleted_last_punch_removes_live_approved_fine_on_absent_card(self):
+        day = '2026-10-17'
+        self.template.write({'late_enabled': False, 'early_exit_enabled': False, 'break_enabled': False})
+        punch = self.env['hr.attendance'].create({
+            'employee_id': self.employee.id, 'check_in': f'{day} 09:00:00', 'check_out': f'{day} 11:00:00',
+        })
+        self.sheet_model.update_dashboard_attendance(self.employee.id, day, {'status': 'absent'})
+        line = self.sheet_model._day_review(self.employee, day)
+        fine = {'fine_state': 'approved', 'fine_hours': 6.25, 'fine_amount': 100}
+        line.write(fine)
+        self.assertEqual(self.row(day)['fine_hours'], 6.25)
+
+        punch.unlink()
+        card = self.row(day)
+        self.assertEqual((card['status'], card['has_attendance'], card['fine_hours']), ('absent', False, 0))
+        self.assertNotEqual(card['fine_review_state'], 'approved')
+        self.assertTrue(line.fine_re_review_required)
+        audit = self.env['bambus.hr.attendance.time.audit'].search([
+            ('employee_id', '=', self.employee.id), ('date', '=', day), ('adjustment_type', '=', 'fine'),
+        ], limit=1)
+        self.assertEqual(audit.previous_review['amount'], 100)
+
+        # An older empty absence can still have an approved snapshot.
+        line.write(fine)
+        data = self.sheet_model.get_attendance_dashboard(day)
+        self.assertEqual(data['metrics']['fine'], 0)
+        self.assertEqual(self.row(day)['fine_review_state'], 'draft')
+        slip = self.slip()
+        slip.write({'date_from': day, 'date_to': day})
+        slip.action_compute_sheet()
+        self.assertEqual((slip.total_fine_hours, slip.total_fine_amount), (0, 0))
+        self.assertEqual(line.fine_amount, 100)
 
     def test_daily_public_holidays_credit_and_withhold_one_day_at_the_daily_rate(self):
         self.contract.write({'wage_type': 'daily', 'daily_wage': 885})
@@ -264,8 +298,14 @@ class TestPaidDayWithholding(TransactionCase):
                 self.decide()
 
     def test_reason_permissions_company_scope_and_append_only_history(self):
+        for day, kind in [('2026-10-18', 'weekly_off'), ('2026-10-19', 'public_holiday')]:
+            self.decide(day, kind, reason='   ')
+            self.assertFalse(self.employee._get_paid_day_decision(day, kind).reason)
+            self.decide(day, kind, 'restore')
+        self.decide()
         with self.assertRaises(ValidationError):
-            self.decide(reason='   ')
+            self.decide(action='restore', reason='   ')
+        self.decide(action='restore')
         with self.assertRaises(UserError):
             self.sheet_model.with_user(self.basic_user).set_dashboard_paid_day(
                 self.employee.id, '2026-10-18', 'weekly_off', 'withhold', 'Not HR')

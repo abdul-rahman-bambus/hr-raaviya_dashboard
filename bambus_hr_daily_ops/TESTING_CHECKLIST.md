@@ -325,10 +325,10 @@ proposals and saved updates.
 
 ## Paid-day withholding and restoration
 
-- Confirm requires a reason for withhold and restore; Cancel writes nothing.
+- Withhold accepts an empty reason. Restore requires a reason. Cancel saves nothing.
 - Confirm immediately shows Unpaid Weekly Off / Unpaid Public Holiday without
   marking Absent or inflating Not Marked/Present/punch counts.
-- Reload preserves the decision; Logs shows HR actor, timestamp and reason.
+- Reload preserves the decision; Logs shows the HR actor, timestamp and any reason entered.
 - Worked attendance stays Present with hours and Paid-off Credit Withheld.
 - Draft normal pay, paid-credit rows and report counts exclude the rejected date;
   approved OT, holiday extra pay and fines remain unchanged.

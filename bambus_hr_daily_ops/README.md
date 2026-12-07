@@ -2,15 +2,17 @@
 
 ## Withhold normal day pay on a regular workday
 
-Upgrade **Attendance OT/Fine 18.0.3.45.0** and **Daily Ops 18.0.1.129.0**.
+Upgrade **Attendance OT/Fine 18.0.3.46.0** and **Daily Ops 18.0.1.130.0**.
 For an employee with a Monthly or Daily contract, an effective attendance
 template and completed punches on a scheduled regular day, mark the card
-**Absent**, then choose **Withhold Normal Day Pay** and enter a reason.
+**Absent**, then choose **Withhold Normal Day Pay**. The reason is optional.
 **Compute Sheet** on the draft removes the date's normal worked-day pay and
 regular hours from payroll. Punch Logs retain the original times. Approved
 paid leave, overtime and fines are handled separately. **Restore Normal Day
-Pay** records a second decision and reapplies the current rules when payroll
-is recomputed. Both decisions appear in the card's Logs.
+Pay** requires a reason and reapplies the current rules when payroll is
+recomputed. Both decisions appear in the card's Logs. Deleting the last punch
+keeps the manual status and withholding decision, clears live fine and overtime
+values and keeps any superseded approval in the audit history.
 
 ## Paid public holidays for Daily contracts
 
@@ -534,7 +536,7 @@ Upgrade `bambus_hr_daily_ops` to `18.0.1.82.0` and reload the web client.
 ### Withhold or restore one employee's paid day
 
 On **Attendance**, find the employee and date, then select **Withhold Paid Day**.
-Enter a required reason and select **Confirm**. Cancel saves nothing. The action
+Select **Confirm** to withhold the credit. The reason is optional. The action
 applies to eligible Monthly weekly offs and eligible Monthly or Daily public holidays.
 The exception is scoped to the selected employee and date.
 
@@ -545,8 +547,8 @@ The exception is scoped to the selected employee and date.
 - **Restore Paid Day** requires a reason and reapplies the current template,
   contract and calendar rules. If payment is now disabled, restoration removes
   the exception but the date remains Not Marked instead of becoming paid.
-- **Logs** retains each withhold/restore action, the HR user, timestamp and reason.
-  HR cannot edit/delete individual decision records or create them outside the
+- **Logs** retains each withhold/restore action, the HR user, timestamp and any reason
+  entered. HR cannot edit/delete individual decision records or create them outside the
   validated action. Company access and the dashboard's existing HR/contract
   permissions still apply.
 

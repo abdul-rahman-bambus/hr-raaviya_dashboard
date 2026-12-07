@@ -297,7 +297,7 @@ Upgrade `bambus_hr_daily_ops` to `18.0.1.82.0` and reload the web client.
 ### Withhold or restore one employee's paid day
 
 On **Attendance**, find the employee and date, then select **Withhold Paid Day**.
-Enter a required reason and select **Confirm**. Cancel saves nothing. The action
+Select **Confirm** to withhold the credit. The reason is optional. The action
 applies to eligible Monthly weekly offs and eligible Monthly or Daily public holidays.
 The exception is scoped to the selected employee and date.
 
@@ -308,8 +308,8 @@ The exception is scoped to the selected employee and date.
 - **Restore Paid Day** requires a reason and reapplies the current template,
   contract and calendar rules. If payment is now disabled, restoration removes
   the exception but the date remains Not Marked instead of becoming paid.
-- **Logs** retains each withhold/restore action, the HR user, timestamp and reason.
-  HR cannot edit/delete individual decision records or create them outside the
+- **Logs** retains each withhold/restore action, the HR user, timestamp and any reason
+  entered. HR cannot edit/delete individual decision records or create them outside the
   validated action. Company access and the dashboard's existing HR/contract
   permissions still apply.
 

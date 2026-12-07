@@ -25,6 +25,7 @@ class AttendanceRevision(models.Model):
         if review.employee_id._fine_only_attendance_context(review.date) is not None:
             fine = sum(item['hours'] for item in (components or {}).values())
         return {
+            'has_punches': bool(punches),
             'overtime': {'hours': round(max(sum(punches.mapped('overtime_hours')), 0), 6),
                          'amount': round(sum(punches.mapped('bambus_overtime_amount')), 6)},
             'fine': {'hours': round(fine, 6),
@@ -85,7 +86,12 @@ class AttendanceRevision(models.Model):
             review, before = snapshots[(employee_id, day)]
             after = self._revision_proposal(review)
             for kind in ('fine', 'overtime'):
-                if before[kind] == after[kind] or review[kind + '_state'] not in ('approved', 'rejected'):
+                state = review[kind + '_state']
+                lost_approved_basis = (
+                    before['has_punches'] and not after['has_punches'] and state == 'approved'
+                    and (review[kind + '_hours'] or review[kind + '_amount'])
+                )
+                if state not in ('approved', 'rejected') or (before[kind] == after[kind] and not lost_approved_basis):
                     continue
                 saved = review._revision_decision(kind)
                 hours = max(after[kind]['hours'], 0)

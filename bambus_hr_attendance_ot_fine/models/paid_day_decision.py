@@ -16,7 +16,7 @@ class AttendancePaidDayDecision(models.Model):
     action = fields.Selection([
         ('withhold', 'Withhold Paid Day'), ('restore', 'Restore Paid Day'),
     ], required=True)
-    reason = fields.Text(required=True)
+    reason = fields.Text()
     actor_id = fields.Many2one('res.users', required=True, ondelete='restrict')
     regular_revision = fields.Integer(readonly=True, copy=False)
 

@@ -43,7 +43,7 @@ export class AttendanceEditor extends AttendanceDashboard {
 
     async savePaidDayDecision() {
         const form = this.state.paidDayDecision;
-        if (!form || form.saving || !form.reason.trim()) return;
+        if (!form || form.saving || (form.action === "restore" && !form.reason.trim())) return;
         const kind = form.employee.paid_day_kind;
         form.saving = true;
         this.state.savingIds[form.employee.id] = true;

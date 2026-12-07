@@ -789,7 +789,7 @@ class DashboardUpdates(unittest.TestCase):
         self.tick()
         self.assertIn('Paid Public Holiday', self.page.locator('.o_bae_employee_info').inner_text())
 
-    def test_withhold_paid_day_requires_reason_updates_immediately_and_can_cancel(self):
+    def test_withhold_paid_day_accepts_blank_reason_updates_immediately_and_can_cancel(self):
         self.mount('AttendanceEditor', "dailyData('2026-10-07')")
         self.page.evaluate("""() => {
             const employee = component.state.data.daily_attendance[0];
@@ -800,18 +800,17 @@ class DashboardUpdates(unittest.TestCase):
         self.tick()
         self.page.get_by_role('button', name='Withhold Paid Day', exact=True).click()
         modal = self.page.get_by_role('dialog')
-        self.assertTrue(modal.get_by_role('button', name='Confirm').is_disabled())
+        self.assertTrue(modal.get_by_role('button', name='Confirm').is_enabled())
         self.assertTrue(self.page.locator('input[type=date]').is_disabled())
         modal.get_by_role('button', name='Cancel').click()
         self.tick()
         self.assertEqual(self.page.evaluate('requests.length'), 1)
         self.page.get_by_role('button', name='Withhold Paid Day', exact=True).click()
-        modal.locator('textarea').fill('HR exception')
         modal.get_by_role('button', name='Confirm').click()
         self.tick()
         self.assertEqual(self.page.evaluate('requests[1].args[1]'), 'set_dashboard_paid_day')
         self.assertEqual(self.page.evaluate('requests[1].args[2]'),
-                         [1, '2026-10-07', 'weekly_off', 'withhold', 'HR exception'])
+                         [1, '2026-10-07', 'weekly_off', 'withhold', ''])
         self.page.evaluate("""() => {
             const data = dailyData('2026-10-07');
             Object.assign(data.daily_attendance[0], {status: 'unpaid_weekly_off',
@@ -825,6 +824,7 @@ class DashboardUpdates(unittest.TestCase):
         self.page.get_by_role('button', name='Restore Paid Day', exact=True).click()
         self.tick()
         self.assertEqual(self.page.evaluate('component.state.paidDayDecision.action'), 'restore')
+        self.assertTrue(self.page.get_by_role('dialog').get_by_role('button', name='Confirm').is_disabled())
         self.page.get_by_role('dialog').get_by_role('button', name='Cancel').click()
 
     def test_absence_and_normal_pay_decision_keep_recorded_punches_visible(self):

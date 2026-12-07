@@ -47,7 +47,7 @@ class AttendanceDashboard(models.AbstractModel):
         )
 
     @api.model
-    def set_dashboard_paid_day(self, employee_id, selected_date, kind, action, reason, compact_response=False,
+    def set_dashboard_paid_day(self, employee_id, selected_date, kind, action, reason=None, compact_response=False,
                                card_filters=None):
         """Append an audited exception; never alter punches or saved extra pay."""
         if not self.env.user.has_group("hr.group_hr_user"):
@@ -55,8 +55,8 @@ class AttendanceDashboard(models.AbstractModel):
         if kind not in ("weekly_off", "public_holiday", "regular") or action not in ("withhold", "restore"):
             raise ValidationError(_("Invalid paid-day decision."))
         reason = (reason or "").strip()
-        if not reason:
-            raise ValidationError(_("Enter a reason for the paid-day decision."))
+        if action == "restore" and not reason:
+            raise ValidationError(_("Enter a reason to restore paid-day credit."))
         day = fields.Date.to_date(selected_date)
         if not day:
             raise ValidationError(_("Select an attendance date."))
@@ -142,11 +142,14 @@ class AttendanceDashboard(models.AbstractModel):
         # Callers refresh the detector first; its stored fine buckets already
         # include whole-day and session components. Do not query them twice.
         result = {}
+        empty_absence = not attendances and review and review.attendance_status_manual and review.status == 'absent'
         for kind, detected, enabled in (
             ('fine', fine, bool(automation and (automation.late_enabled or automation.early_exit_enabled or automation.break_enabled))),
             ('overtime', sum(a.overtime_hours or 0.0 for a in attendances), bool(automation and automation.overtime_enabled)),
         ):
             state = review[kind + '_state'] if review else 'draft'
+            if empty_absence and state == 'approved':
+                state = 'draft'
             re_review = bool(review and review[kind + '_re_review_required'])
             hours = review[kind + '_hours'] if state == 'approved' else 0.0 if state == 'rejected' else detected
             hours = max(hours, 0.0)
@@ -308,7 +311,8 @@ class AttendanceDashboard(models.AbstractModel):
             )
         for line in day_reviews:
             has_attendance_basis = (
-                line.employee_id.id in attendance_employee_ids or line.attendance_status_manual)
+                line.employee_id.id in attendance_employee_ids
+                or (line.attendance_status_manual and line.status != 'absent'))
             for kind, selected in [('overtime', overtime_employee_ids), ('fine', fine_employee_ids)]:
                 if line[kind + '_state'] in ('approved', 'rejected'):
                     selected.discard(line.employee_id.id)
