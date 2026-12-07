@@ -1,5 +1,11 @@
 # Bambus HR Daily Ops
 
+## Attendance Excel Report menu
+
+Upgrade **Daily Ops 18.0.1.131.0** and reload the web client. Open **HRMS →
+Attendance → Attendance Excel Report** directly after **Punch Logs** to open
+the existing Attendance Report wizard and export XLSX.
+
 ## Withhold normal day pay on a regular workday
 
 Upgrade **Attendance OT/Fine 18.0.3.46.0** and **Daily Ops 18.0.1.130.0**.
