@@ -827,6 +827,43 @@ class DashboardUpdates(unittest.TestCase):
         self.assertEqual(self.page.evaluate('component.state.paidDayDecision.action'), 'restore')
         self.page.get_by_role('dialog').get_by_role('button', name='Cancel').click()
 
+    def test_absence_and_normal_pay_decision_keep_recorded_punches_visible(self):
+        self.mount('AttendanceEditor', "dailyData('2026-10-07')")
+        self.page.evaluate("() => { component.setStatus(component.state.data.daily_attendance[0], 'absent'); }")
+        self.assertEqual(self.page.evaluate('requests[1].args[2][2]'),
+                         {'status': 'absent', 'status_manual': True})
+        self.page.evaluate("requests[1].resolve({status: 'absent', worked_hours: 2})")
+        self.tick()
+        self.page.evaluate("""() => {
+            const data = dailyData('2026-10-07');
+            Object.assign(data.daily_attendance[0], {status: 'absent', status_label: 'Absent',
+                paid_day_kind: 'regular', paid_day_eligible: true, worked_hours: 2});
+            requests[2].resolve(data);
+        }""")
+        self.tick()
+        self.page.get_by_role('button', name='Withhold Normal Day Pay', exact=True).click()
+        modal = self.page.get_by_role('dialog')
+        self.assertIn('Regular worked hours on payslip', modal.inner_text())
+        self.assertIn('2h 00m', modal.inner_text())
+        self.assertIn('0h 00m', modal.inner_text())
+        modal.locator('textarea').fill('HR exception')
+        modal.get_by_role('button', name='Confirm').click()
+        self.tick()
+        self.assertEqual(self.page.evaluate('requests[3].args[2]'),
+                         [1, '2026-10-07', 'regular', 'withhold', 'HR exception'])
+        self.page.evaluate("""() => {
+            const data = dailyData('2026-10-07');
+            Object.assign(data.daily_attendance[0], {status: 'absent', status_label: 'Absent',
+                paid_day_kind: 'regular', paid_day_withheld: true, worked_hours: 2});
+            requests[3].resolve(data);
+        }""")
+        self.tick()
+        card = self.page.locator('.o_bae_employee_info').first
+        self.assertIn('Normal Day Pay Withheld', card.inner_text())
+        self.assertIn('2h 00m', card.inner_text())
+        card.get_by_role('button', name='Restore Normal Day Pay', exact=True).click()
+        self.assertEqual(self.page.evaluate('component.state.paidDayDecision.action'), 'restore')
+
 
     def mount_paged_editor(self):
         self.page.evaluate("""() => {

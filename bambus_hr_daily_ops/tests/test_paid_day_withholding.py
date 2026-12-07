@@ -146,6 +146,65 @@ class TestPaidDayWithholding(TransactionCase):
         slip.action_compute_sheet()
         self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_days')), 2)
 
+    def test_regular_pay_withholding_preserves_punches_and_other_pay(self):
+        self.officer.groups_id |= self.env.ref('hr_attendance.group_hr_attendance_officer')
+        self.employee.attendance_manager_id = self.officer
+        day = '2026-12-05'
+        self.contract.write({'wage': 8000, 'date_start': '2026-12-01', 'date_end': '2026-12-31'})
+        self.template.partial_attendance_salary_treatment = 'fine_only'
+        self.env['resource.calendar.leaves'].create({
+            'name': 'December holiday', 'calendar_id': self.calendar.id,
+            'date_from': '2026-12-03 00:00:00', 'date_to': '2026-12-03 23:59:59',
+        })
+        punch = self.env['hr.attendance'].create({
+            'employee_id': self.employee.id,
+            'check_in': f'{day} 09:45:24', 'check_out': f'{day} 11:45:24',
+        })
+        slip = self.slip()
+        slip.write({'date_from': '2026-12-01', 'date_to': '2026-12-06'})
+        before = (punch.check_in, punch.check_out, punch.worked_hours)
+        with self.assertRaises(UserError):
+            self.decide(day, 'regular')
+        self.sheet_model.update_dashboard_attendance(self.employee.id, day, {'status': 'absent'})
+        card = self.row(day)
+        self.assertEqual((card['status'], card['worked_hours'], card['paid_day_kind']), ('absent', 2, 'regular'))
+        slip.action_compute_sheet()
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot), (3, 2))
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 3 / 31)
+
+        self.decide(day, 'regular', reason='Exclude normal pay for this date')
+        with self.assertRaises(UserError):
+            self.decide(day, 'regular')
+        slip.action_compute_sheet()
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot), (2, 0))
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 2 / 31)
+        self.assertEqual((slip.paid_weekly_off_days, slip.paid_public_holiday_days), (1, 1))
+        self.assertEqual((punch.check_in, punch.check_out, punch.worked_hours), before)
+        card = self.row(day)
+        self.assertTrue(card['paid_day_withheld'])
+        self.assertIn('Normal Day Pay Withheld', [log['label'] for log in card['logs']])
+        self.decide(day, 'regular', 'restore')
+        slip.action_compute_sheet()
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot), (3, 2))
+        self.assertIn('Normal Day Pay Restored', [log['label'] for log in self.row(day)['logs']])
+
+    def test_withholding_regular_daily_pay_uses_actual_worked_day_rows(self):
+        self.officer.groups_id |= self.env.ref('hr_attendance.group_hr_attendance_officer')
+        self.employee.attendance_manager_id = self.officer
+        day = '2026-10-17'
+        self.template.write({'monthly_paid_public_holiday': False, 'weekly_off_overtime_policy': 'disabled'})
+        self.contract.write({'wage_type': 'daily', 'daily_wage': 885})
+        self.env['hr.attendance'].create({
+            'employee_id': self.employee.id, 'check_in': f'{day} 09:00:00', 'check_out': f'{day} 17:00:00',
+        })
+        self.sheet_model.update_dashboard_attendance(self.employee.id, day, {'status': 'absent'})
+        self.decide(day, 'regular')
+        slip = self.slip()
+        slip.write({'date_from': day, 'date_to': day})
+        slip.action_compute_sheet()
+        self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot, slip.total_regular_pay_amount), (0, 0, 0))
+        self.assertEqual(slip.worked_days_line_ids.code, 'DAYSWORKED')
+
     def test_daily_public_holidays_credit_and_withhold_one_day_at_the_daily_rate(self):
         self.contract.write({'wage_type': 'daily', 'daily_wage': 885})
         for day in ('2026-10-17', '2026-10-20'):

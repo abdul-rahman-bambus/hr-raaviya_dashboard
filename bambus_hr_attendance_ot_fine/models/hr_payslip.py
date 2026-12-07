@@ -102,6 +102,7 @@ class HrPayslip(models.Model):
     paid_public_holiday_worked_days = fields.Float(compute="_compute_all_stats", store=True)
     withheld_weekly_off_worked_days = fields.Float(compute="_compute_all_stats", store=True)
     withheld_public_holiday_worked_days = fields.Float(compute="_compute_all_stats", store=True)
+    withheld_regular_pay_days = fields.Integer(compute="_compute_all_stats", store=True)
     total_regular_pay_amount = fields.Float(string="Regular Pay Amount", compute="_compute_all_stats", store=True)
 
     # ---------------------------
@@ -269,6 +270,7 @@ class HrPayslip(models.Model):
             slip.holiday_hours = 0.0
             slip.withheld_weekly_off_worked_days = 0.0
             slip.withheld_public_holiday_worked_days = 0.0
+            slip.withheld_regular_pay_days = 0
 
             slip.uses_template_regular_pay = False
             slip.paid_weekly_off_days = 0.0
@@ -311,6 +313,12 @@ class HrPayslip(models.Model):
                 slip.date_from + timedelta(days=i) for i in range(total_days)
                 if emp._is_attendance_weekly_off(slip.date_from + timedelta(days=i))
             }
+            withheld_regular_dates = (
+                emp._get_withheld_regular_pay_dates(slip.date_from, slip.date_to)
+                - public_holidays - weekly_off_dates
+                if contract and contract.wage_type in ('monthly', 'daily') and contract.company_id == emp.company_id
+                else set()
+            )
             slip.weekend_days = float(sum(
                 1 for i in range(total_days)
                 if (slip.date_from + timedelta(days=i)) in weekly_off_dates
@@ -449,6 +457,10 @@ class HrPayslip(models.Model):
 
                 is_weekend = d in weekly_off_dates and d not in public_holidays
                 is_holiday = d in public_holidays
+                if d in withheld_regular_dates and contract.date_start <= d <= (contract.date_end or d):
+                    day_fraction = base_hours = 0.0
+                    slip.withheld_regular_pay_days += 1
+                    slip.uses_template_regular_pay = True
 
                 # late/fine from LAST attendance of the day only (stored values)
                 late_mins = 0
@@ -629,7 +641,8 @@ class HrPayslip(models.Model):
                     and not template_handles_holidays and not template_handles_partial_pay and not slip.paid_weekly_off_days
                     and not slip.paid_public_holiday_days
                     and not slip.withheld_weekly_off_worked_days
-                    and not slip.withheld_public_holiday_worked_days) \
+                    and not slip.withheld_public_holiday_worked_days
+                    and not slip.withheld_regular_pay_days) \
                 or contract.wage_type == 'hourly':
 
                 return default_res
