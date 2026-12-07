@@ -1,5 +1,17 @@
 # Bambus HR Daily Ops
 
+## Withhold normal day pay on a regular workday
+
+Upgrade **Attendance OT/Fine 18.0.3.45.0** and **Daily Ops 18.0.1.129.0**.
+For an employee with a Monthly or Daily contract, an effective attendance
+template and completed punches on a scheduled regular day, mark the card
+**Absent**, then choose **Withhold Normal Day Pay** and enter a reason.
+**Compute Sheet** on the draft removes the date's normal worked-day pay and
+regular hours from payroll. Punch Logs retain the original times. Approved
+paid leave, overtime and fines are handled separately. **Restore Normal Day
+Pay** records a second decision and reapplies the current rules when payroll
+is recomputed. Both decisions appear in the card's Logs.
+
 ## Paid public holidays for Daily contracts
 
 Upgrade **Attendance OT/Fine 18.0.3.44.0** and **Daily Ops 18.0.1.128.0**.

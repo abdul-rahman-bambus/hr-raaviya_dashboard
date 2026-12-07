@@ -51,6 +51,10 @@ Read the root README and the affected module documentation before changing behav
   silently recomputing salary; finalized rows and amounts remain snapshots.
   Use unpaid derived statuses only on otherwise unmarked dates, and show a separate
   withheld indicator on worked/manual/leave rows. Never persist derived status keys.
+  On an HR-marked regular absence with completed attendance, an explicit
+  withhold decision removes Monthly/Daily regular pay, hours and worked-day
+  credit from recomputed payroll. Keep raw punches, paid leave and approved
+  financial adjustments independent. Restore uses the current rules.
 - Weekly Off Policy and Public Holiday Policy independently control additional
   work earnings. The paid-day booleans do not replace those policies. Weekly-off
   rates come from the Overtime tab; holidays have their own calculation/rate policy.

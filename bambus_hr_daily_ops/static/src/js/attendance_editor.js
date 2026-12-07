@@ -44,19 +44,21 @@ export class AttendanceEditor extends AttendanceDashboard {
     async savePaidDayDecision() {
         const form = this.state.paidDayDecision;
         if (!form || form.saving || !form.reason.trim()) return;
+        const kind = form.employee.paid_day_kind;
         form.saving = true;
         this.state.savingIds[form.employee.id] = true;
         const sequence = this.loadSequence;
         const cardSequence = this.state.serverPaging ? ++this.cardRefreshSequence : 0;
         try {
             const data = await this.orm.silent.call("bambus.attendance.dashboard", "set_dashboard_paid_day", [
-                form.employee.id, form.date, form.employee.paid_day_kind, form.action, form.reason.trim(),
+                form.employee.id, form.date, kind, form.action, form.reason.trim(),
             ], {compact_response: this.state.serverPaging, card_filters: this.serverFilters});
             if (sequence === this.loadSequence && form.date === this.state.selectedDate) {
                 this.applyEmployeeRefresh(form.employee, data, cardSequence);
             }
             this.state.paidDayDecision = null;
-            this.notification.add(form.action === "withhold" ? "Paid-off credit withheld." : "Paid-off credit restored according to the current template.", {type: "success"});
+            const label = kind === "regular" ? "Normal day pay" : "Paid-off credit";
+            this.notification.add(form.action === "withhold" ? `${label} withheld.` : `${label} restored according to the current template.`, {type: "success"});
         } catch (error) {
             this.notification.add(error.cause?.message || error.message || "Unable to update paid-off credit.", {type: "danger"});
         } finally {
@@ -157,7 +159,7 @@ export class AttendanceEditor extends AttendanceDashboard {
         employee.status_label = {
             present: "Present", absent: "Absent", halfday: "Half Day", leave: "Leave",
         }[status];
-        await this.saveEmployee(employee, { previousStatus, statusManual: true });
+        await this.saveEmployee(employee, { previousStatus, statusManual: true, statusOnly: status === "absent" });
     }
 
     applyStatusTransition(employee, previousStatus, nextStatus) {
@@ -501,15 +503,17 @@ export class AttendanceEditor extends AttendanceDashboard {
                 [employee.id, this.state.data.date, {
                     status: ["paid_weekly_off", "paid_public_holiday", "unpaid_weekly_off", "unpaid_public_holiday"].includes(employee.status) ? "not_marked" : employee.status,
                     status_manual: Boolean(rollback.statusManual),
-                    check_in: employee.check_in_value || false,
-                    check_out: employee.check_out_value || false,
+                    ...(!rollback.statusOnly && {
+                        check_in: employee.check_in_value || false,
+                        check_out: employee.check_out_value || false,
+                    }),
                 }]
             );
             employee.line_id = result.line_id;
             employee.worked_hours = result.worked_hours;
             this.applyStatusTransition(employee, rollback.previousStatus, result.status);
-            if (this.state.serverPaging) await this.syncEmployee(employee);
-            if (!this.state.serverPaging && ["paid_weekly_off", "paid_public_holiday", "unpaid_weekly_off", "unpaid_public_holiday"].includes(rollback.previousStatus)) {
+            if (this.state.serverPaging || rollback.statusOnly ||
+                ["paid_weekly_off", "paid_public_holiday", "unpaid_weekly_off", "unpaid_public_holiday"].includes(rollback.previousStatus)) {
                 await this.syncEmployee(employee);
             }
             this.notification.add(`${employee.name} attendance saved automatically.`, { type: "success" });

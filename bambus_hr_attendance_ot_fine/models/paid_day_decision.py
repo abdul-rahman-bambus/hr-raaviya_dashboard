@@ -3,7 +3,7 @@ from odoo import fields, models
 
 class AttendancePaidDayDecision(models.Model):
     _name = 'bambus.attendance.paid.day.decision'
-    _description = 'Paid special-day decision history'
+    _description = 'Paid-day decision history'
     _order = 'id desc'
 
     employee_id = fields.Many2one('hr.employee', required=True, index=True, ondelete='cascade')
@@ -11,12 +11,23 @@ class AttendancePaidDayDecision(models.Model):
     date = fields.Date(required=True, index=True)
     kind = fields.Selection([
         ('weekly_off', 'Weekly Off'), ('public_holiday', 'Public Holiday'),
+        ('regular', 'Regular Workday'),
     ], required=True)
     action = fields.Selection([
         ('withhold', 'Withhold Paid Day'), ('restore', 'Restore Paid Day'),
     ], required=True)
     reason = fields.Text(required=True)
     actor_id = fields.Many2one('res.users', required=True, ondelete='restrict')
+    regular_revision = fields.Integer(readonly=True, copy=False)
+
+    def init(self):
+        # An employee row lock does not refresh an already open transaction's
+        # snapshot. Only one concurrent decision may follow the same revision.
+        self.env.cr.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS bambus_regular_pay_revision_uniq
+            ON bambus_attendance_paid_day_decision (employee_id, date, regular_revision)
+            WHERE kind = 'regular'
+        """)
 
 
 class HrEmployee(models.Model):
@@ -33,3 +44,14 @@ class HrEmployee(models.Model):
 
     def _is_paid_day_withheld(self, day, kind):
         return self._get_paid_day_decision(day, kind).action == 'withhold'
+
+    def _get_withheld_regular_pay_dates(self, date_from, date_to):
+        self.ensure_one()
+        decisions = self.env['bambus.attendance.paid.day.decision'].sudo().search([
+            ('employee_id', '=', self.id), ('company_id', '=', self.company_id.id),
+            ('kind', '=', 'regular'), ('date', '>=', date_from), ('date', '<=', date_to),
+        ], order='id desc')
+        latest = {}
+        for decision in decisions:
+            latest.setdefault(decision.date, decision.action)
+        return {day for day, action in latest.items() if action == 'withhold'}

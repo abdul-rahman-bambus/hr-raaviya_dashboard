@@ -35,12 +35,24 @@ class AttendanceDashboard(models.AbstractModel):
                 "withheld": decision.action == "withhold", "reason": decision.reason or ""}
 
     @api.model
+    def _can_withhold_normal_day_pay(self, employee, day, contract, review, punches, special_kind):
+        return bool(
+            review and review.attendance_status_manual and review.status == "absent"
+            and contract and contract.company_id == employee.company_id
+            and contract.wage_type in ("monthly", "daily")
+            and not special_kind and not employee._is_attendance_weekly_off(day)
+            and employee._get_attendance_automation_template(day)
+            and employee._get_attendance_work_periods(day)
+            and any(punch.check_out and punch.worked_hours > 0 for punch in punches)
+        )
+
+    @api.model
     def set_dashboard_paid_day(self, employee_id, selected_date, kind, action, reason, compact_response=False,
                                card_filters=None):
         """Append an audited exception; never alter punches or saved extra pay."""
         if not self.env.user.has_group("hr.group_hr_user"):
             raise UserError(_("Only HR officers can change paid-day credit."))
-        if kind not in ("weekly_off", "public_holiday") or action not in ("withhold", "restore"):
+        if kind not in ("weekly_off", "public_holiday", "regular") or action not in ("withhold", "restore"):
             raise ValidationError(_("Invalid paid-day decision."))
         reason = (reason or "").strip()
         if not reason:
@@ -54,21 +66,35 @@ class AttendanceDashboard(models.AbstractModel):
         employee.check_access("read")
         if employee.company_id not in self.env.companies:
             raise UserError(_("The employee is outside your allowed companies."))
+        if kind == "regular" and employee.company_id != self.env.company:
+            raise UserError(_("Select the employee's company before changing normal day pay."))
         # Serialize decisions for this employee so concurrent clicks cannot
         # replace one another silently. Audit records are append-only for HR.
         self.env.cr.execute("SELECT id FROM hr_employee WHERE id = %s FOR UPDATE", [employee.id])
-        info = self._paid_day_info(employee, day, employee._get_attendance_contract(day))
         latest = employee._get_paid_day_decision(day, kind)
         if action == "withhold":
-            if info["kind"] != kind or not info["eligible"]:
-                raise UserError(_("This date is not eligible for this paid-day credit."))
             if latest.action == "withhold":
                 raise UserError(_("This paid-day credit is already withheld. Refresh the dashboard."))
+            contract = employee._get_attendance_contract(day)
+            info = self._paid_day_info(employee, day, contract)
+            if kind == "regular":
+                review = self._day_review(employee, day)
+                if review:
+                    review._check_review_access()
+                    self.env.cr.execute("SELECT id FROM bambus_attendance_day_review WHERE id = %s FOR UPDATE", [review.id])
+                if not self._can_withhold_normal_day_pay(
+                    employee, day, contract, review, review._review_attendances() if review else (), info["kind"],
+                ):
+                    raise UserError(_("Mark the scheduled workday Absent before withholding normal pay. "
+                                      "A completed punch and a Monthly or Daily contract with an effective attendance template are required."))
+            elif info["kind"] != kind or not info["eligible"]:
+                raise UserError(_("This date is not eligible for this paid-day credit."))
         elif latest.action != "withhold":
             raise UserError(_("There is no withheld paid-day credit to restore."))
         self.env["bambus.attendance.paid.day.decision"].sudo().create({
             "employee_id": employee.id, "date": day, "kind": kind,
             "action": action, "reason": reason, "actor_id": self.env.uid,
+            "regular_revision": latest.regular_revision + 1 if kind == "regular" else 0,
         })
         if compact_response and card_filters is not None:
             return self.get_attendance_dashboard(
@@ -631,15 +657,26 @@ class AttendanceDashboard(models.AbstractModel):
             fine_enabled = adjustments['fine_enabled']
             wage_label, wage_amount = self.env['bambus.hr.attendance.review.wizard']._contract_wage(contract)
             for decision in paid_decisions.get(employee.id, ()):
+                if decision.kind == "regular":
+                    label = (_("Normal Day Pay Withheld") if decision.action == "withhold"
+                             else _("Normal Day Pay Restored"))
+                else:
+                    label = (_("Paid-off Credit Withheld") if decision.action == "withhold"
+                             else _("Paid-off Credit Restored"))
                 attendance_logs.append({
                     "id": f"paid-day-{decision.id}", "type": "hr_update",
-                    "label": (_("Paid-off Credit Withheld") if decision.action == "withhold"
-                              else _("Paid-off Credit Restored")),
+                    "label": label,
                     "time": fields.Datetime.context_timestamp(self, decision.create_date).strftime("%I:%M %p").lstrip("0"),
                     "actor": decision.actor_id.name, "mode": _("HR Decision"),
                     "details": decision.reason, "address": "", "image_url": False,
                 })
             paid_info = paid_info_by_employee[employee.id]
+            normal_pay = employee._get_paid_day_decision(day, "regular")
+            if normal_pay.action == "withhold" or self._can_withhold_normal_day_pay(
+                employee, day, contract, override, employee_attendances, paid_info["kind"],
+            ):
+                paid_info = {"kind": "regular", "eligible": True,
+                             "withheld": normal_pay.action == "withhold", "reason": normal_pay.reason or ""}
             daily_attendance.append({
                 "id": employee.id,
                 "name": employee.display_name,
