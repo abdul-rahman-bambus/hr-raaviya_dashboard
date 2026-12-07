@@ -127,12 +127,17 @@ class AttendanceXlsxReport(models.AbstractModel):
         reviewed_by_day = {}
         if "bambus.attendance.day.review" in self.env:
             reviewed = self.env["bambus.attendance.day.review"].sudo().search([
-                ("employee_id", "=", emp.id),
+                ("employee_id", "=", emp.id), ("company_id", "=", emp.company_id.id),
                 ("date", ">=", start_date), ("date", "<=", end_date),
                 "|", ("overtime_state", "in", ("approved", "rejected")),
                 ("fine_state", "in", ("approved", "rejected")),
             ])
             reviewed_by_day = {line.date: line for line in reviewed}
+
+        withheld_regular_dates = (
+            emp._get_withheld_regular_pay_dates(start_date, end_date)
+            if hasattr(emp, '_get_withheld_regular_pay_dates') else set()
+        )
 
         has_ot_amount = ("bambus_overtime_amount" in Attendance._fields)
         has_fine = ("bambus_fine_hours" in Attendance._fields and "bambus_fine_amount" in Attendance._fields)
@@ -197,6 +202,8 @@ class AttendanceXlsxReport(models.AbstractModel):
 
             # Match payroll: saved HR values override proposals, once per day.
             review = reviewed_by_day.get(d)
+            if not day_att and review and review.attendance_status_manual and review.status == 'absent':
+                review = False
             if review:
                 if review.overtime_state == "approved":
                     ot, ot_amount = review.overtime_hours or 0.0, review.overtime_amount or 0.0
@@ -227,8 +234,22 @@ class AttendanceXlsxReport(models.AbstractModel):
                 d, actual_day_count_hours, day_half_hours, day_full_hours)
             base_hours = min(day_count_hours, day_full_hours) if day_fraction else 0.0
 
-            # Absent flag: schedule exists AND not weekend/holiday
-            is_absent = (not day_att) and bool(shifts) and (not is_weekend) and (not is_holiday)
+            day_contract = contract
+            if not day_contract and (d in withheld_regular_dates or is_weekend or is_holiday):
+                day_contract = emp._get_attendance_contract(d)
+            regular_pay_withheld = (
+                d in withheld_regular_dates and not is_weekend and not is_holiday
+                and day_contract and day_contract.company_id == emp.company_id
+                and day_contract.wage_type in ('monthly', 'daily')
+                and (not day_contract.date_start or day_contract.date_start <= d)
+                and (not day_contract.date_end or day_contract.date_end >= d)
+            )
+            if regular_pay_withheld:
+                day_fraction = base_hours = 0.0
+
+            is_absent = regular_pay_withheld or (
+                not day_att and bool(shifts) and not is_weekend and not is_holiday
+            )
 
             # HR-edited/post-grace fine hours and raw late/early/gap minutes
             # describe different measures. Keep both without asserting equality.
@@ -254,12 +275,13 @@ class AttendanceXlsxReport(models.AbstractModel):
                 "day_fraction": day_fraction,
                 "base_hours": base_hours,
                 "paid_weekly_off": bool(is_weekend
-                    and emp._is_paid_attendance_weekly_off(d, contract or emp._get_attendance_contract(d))),
+                    and emp._is_paid_attendance_weekly_off(d, day_contract)),
                 "paid_public_holiday": bool(is_holiday
-                    and emp._is_paid_attendance_public_holiday(d, contract or emp._get_attendance_contract(d))),
+                    and emp._is_paid_attendance_public_holiday(d, day_contract)),
                 "is_weekend": is_weekend,
                 "is_holiday": is_holiday,
                 "is_absent": is_absent,
+                "regular_pay_withheld": regular_pay_withheld,
             }
 
         return result
@@ -395,7 +417,7 @@ class AttendanceXlsxReport(models.AbstractModel):
             "Fine Hours",
             "Late", "Early Leave", "Gap",
             "Fine After Grace",
-            "Fine Amount",
+            "Fine Amount", "Regular Worked",
         ]
         for c, h in enumerate(headers):
             sheet.write(header_row, c, h, header_format)
@@ -427,6 +449,8 @@ class AttendanceXlsxReport(models.AbstractModel):
 
             sheet.write(row, 12, tot["total_fine_amount"] if emp.employee_type != "worker" else 0.0, fmt)
 
+            sheet.write(row, 13, tot["regular_worked_days"], fmt)
+
             row += 1
             idx += 1
 
@@ -437,7 +461,7 @@ class AttendanceXlsxReport(models.AbstractModel):
         sheet.set_column(6, 6, 14)
         sheet.set_column(7, 7, 14)
         sheet.set_column(8, 11, 14)
-        sheet.set_column(12, 12, 16)
+        sheet.set_column(12, 13, 16)
 
         # Per-employee detailed sheets
         for emp in employees:
@@ -475,7 +499,7 @@ class AttendanceXlsxReport(models.AbstractModel):
                     note = "Weekend"
                     row_fmt = weekend_fmt
                 elif info["is_absent"]:
-                    note = "Absent"
+                    note = "Normal Day Pay Withheld" if info["regular_pay_withheld"] else "Absent"
                     row_fmt = absent_fmt
 
                 sheet_e.write(r, 0, d.strftime('%d-%b-%Y'), row_fmt)
@@ -741,7 +765,7 @@ class AttendanceXlsxReport(models.AbstractModel):
                     note = "Weekend"
                     row_fmt = weekend_fmt
                 elif info["is_absent"]:
-                    note = "Absent"
+                    note = "Normal Day Pay Withheld" if info["regular_pay_withheld"] else "Absent"
                     row_fmt = absent_fmt
 
                 sheet_e.write(r, 0, d.strftime('%d-%b-%Y'), row_fmt)

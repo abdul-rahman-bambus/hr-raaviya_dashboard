@@ -20,7 +20,8 @@ Read the root README and the affected module documentation before changing behav
   Preserve intermediate split sessions/lunch gaps; use the pencil list to remove
   punches. Status edits must not approve money or erase saved adjustments.
   Punch corrections that change a calculated Fine/OT proposal supersede affected
-  approved/excluded decisions into submitted re-review, retaining full previous
+  approved/excluded decisions into submitted re-review. Removing the last punch
+  also supersedes a nonzero approval. Both paths retain full previous
   decisions in append-only audits. Keep zero proposals reviewable; block draft
   computation/confirmation until resolved. Unaffected approvals, no-op writes
   and finalized salary lines remain saved.
@@ -41,7 +42,8 @@ Read the root README and the affected module documentation before changing behav
   punches/leaves. Keep derived status keys out of persisted sheet status values.
 - Per-employee/date/type paid-day decisions live in append-only
   `bambus.attendance.paid.day.decision` history. Use the validated HR action with
-  reason/company checks; never mutate history or infer withholding from Absent.
+  an optional withhold reason, a required restore reason and company checks. Never
+  mutate history or infer withholding from Absent.
   Shared eligibility helpers exclude withheld credits in payroll and reports.
   Withheld Monthly special dates also bypass normal worked-hours fallback; retain
   actual work statistics and approved OT/fines. Restore reapplies current eligibility.

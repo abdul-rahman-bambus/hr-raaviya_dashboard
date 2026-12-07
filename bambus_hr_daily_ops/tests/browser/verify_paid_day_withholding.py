@@ -100,9 +100,11 @@ def main():
             def decision(action, reason, expected):
                 employee_row().get_by_role('button', name=action, exact=True).click()
                 modal = page.get_by_role('dialog')
-                assert modal.get_by_role('button', name='Confirm').is_disabled()
-                modal.locator('textarea').fill(reason)
-                modal.get_by_role('button', name='Confirm').click()
+                confirm = modal.get_by_role('button', name='Confirm')
+                assert confirm.is_disabled() == action.startswith('Restore')
+                if reason:
+                    modal.locator('textarea').fill(reason)
+                confirm.click()
                 page.get_by_role('dialog').wait_for(state='hidden')
                 employee_row().locator('.o_bae_employee_info').get_by_text(expected, exact=True).wait_for()
 
@@ -120,7 +122,7 @@ def main():
             page.get_by_role('button', name='Done', exact=True).click()
             decision('Restore Paid Day', 'Approved normal credit', 'Paid Weekly Off')
             check('2026-10-19', 'Paid Public Holiday')
-            decision('Withhold Paid Day', 'Holiday HR exception', 'Unpaid Public Holiday')
+            decision('Withhold Paid Day', '', 'Unpaid Public Holiday')
             rpc('bambus.attendance.automation.template', 'write', [[template], {'monthly_paid_public_holiday': False}])
             decision('Restore Paid Day', 'Reapply current policy', 'Not Marked')
             rpc('hr.attendance', 'create', [{'employee_id': employee,
@@ -158,7 +160,7 @@ def main():
             assert sum(row['number_of_days'] for row in rows) == 0, rows
             assert sum(row['number_of_hours'] for row in rows) == 8, rows
             # Download both real workbooks and inspect numeric saved-day totals.
-            for report_type, sheet_name, day_heading in [('summary', 'Monthly', 'Payable Days'),
+            for report_type, sheet_name, day_heading in [('summary', 'Payslip Summary', 'Payable Days'),
                     ('review', 'Employee Payroll Register', 'Payable Days (Payslip)')]:
                 wizard = create('payslip.excel.wizard', {'report_type': report_type,
                     'duration_type': 'custom', 'start_date': '2026-10-18', 'end_date': '2026-10-19',

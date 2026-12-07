@@ -106,9 +106,9 @@
                 </t>
                 <p t-elif="withholding">Remove normal paid-off credit for this date. Worked attendance and approved OT or fines remain separate. Recompute draft payroll after this change.</p>
                 <p t-else="">Restore normal paid-off credit according to the current attendance template. Recompute draft payroll after this change.</p>
-                <label class="o_baa_note">Reason (required)<textarea rows="3" required="required" t-model="state.paidDayDecision.reason" t-att-disabled="state.paidDayDecision.saving"/></label>
+                <label class="o_baa_note"><t t-esc="withholding ? 'Reason (optional)' : 'Reason (required)'"/><textarea rows="3" t-att-required="!withholding" t-model="state.paidDayDecision.reason" t-att-disabled="state.paidDayDecision.saving"/></label>
               </div>
-              <footer class="o_baa_footer"><button type="button" class="btn btn-light" t-att-disabled="state.paidDayDecision.saving" t-on-click="closePaidDayDecision">Cancel</button><button type="button" class="btn btn-primary" t-att-disabled="state.paidDayDecision.saving || !state.paidDayDecision.reason.trim()" t-on-click="savePaidDayDecision"><t t-esc="state.paidDayDecision.saving ? 'Saving…' : 'Confirm'"/></button></footer>
+              <footer class="o_baa_footer"><button type="button" class="btn btn-light" t-att-disabled="state.paidDayDecision.saving" t-on-click="closePaidDayDecision">Cancel</button><button type="button" class="btn btn-primary" t-att-disabled="state.paidDayDecision.saving || (!withholding &amp;&amp; !state.paidDayDecision.reason.trim())" t-on-click="savePaidDayDecision"><t t-esc="state.paidDayDecision.saving ? 'Saving…' : 'Confirm'"/></button></footer>
             </section>
           </div>
         </t>

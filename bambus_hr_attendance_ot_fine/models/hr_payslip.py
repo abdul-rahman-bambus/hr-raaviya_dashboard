@@ -407,6 +407,9 @@ class HrPayslip(models.Model):
                         ot_amount = sum((a.bambus_overtime_amount or 0.0) for a in day_att)
 
                 approval_line = approved_lines_by_day.get(d)
+                if not day_att and approval_line and approval_line.attendance_status_manual and approval_line.status == 'absent':
+                    # A stale approval on an empty absence is only historical.
+                    approval_line = False
                 if approval_line and approval_line.overtime_state == "approved":
                     ot = approval_line.overtime_hours or 0.0
                     ot_amount = approval_line.overtime_amount or 0.0

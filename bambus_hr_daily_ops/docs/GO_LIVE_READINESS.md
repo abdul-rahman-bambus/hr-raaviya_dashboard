@@ -9,8 +9,9 @@ not established by the local test results recorded here.
 The calendar-month salary change preserves existing paid-off policies and eligibility.
 Paid Weekly Offs defaults enabled; Paid Public Holidays defaults disabled.
 Both remain Monthly-contract features.
-HR can now withhold/restore an individual paid date with a reason and audit history;
-unworked dates show an unpaid status, while worked dates retain attendance and a
+HR can withhold or restore an individual paid date and retain its audit history.
+Withholding accepts an empty reason. Restoration requires a reason. Unworked dates
+show an unpaid status, while worked dates retain attendance and a
 withheld indicator. Recompute draft payroll; finalized salary lines remain saved. Weekly Off Policy is still required to
 control additional work earnings independently of normal paid-day credit.
 
