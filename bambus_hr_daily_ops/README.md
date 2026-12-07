@@ -13,6 +13,10 @@ Pay** requires a reason and reapplies the current rules when payroll is
 recomputed. Both decisions appear in the card's Logs. Deleting the last punch
 keeps the manual status and withholding decision, clears live fine and overtime
 values and keeps any superseded approval in the audit history.
+Upgrade **Attendance Custom Report 18.0.1.13.0** for Excel. A withheld
+regular day adds zero to **Regular Worked** in both Excel summaries and shows
+**Normal Day Pay Withheld** in the employee detail. **Worked Hours** still shows the hours recorded by punches.
+Run **Compute Sheet** on the draft payslip before comparing the same period.
 
 ## Paid public holidays for Daily contracts
 
