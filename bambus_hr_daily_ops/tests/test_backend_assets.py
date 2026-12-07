@@ -154,6 +154,17 @@ class TestBackendAssets(TransactionCase):
             self.assertIsNotNone(menu)
             self.assertEqual(menu.get("parent"), "menu_bambus_hrms_attendance")
 
+    def test_attendance_excel_report_opens_existing_wizard_after_punch_logs(self):
+        menu = self.env.ref("bambus_hr_daily_ops.menu_bambus_hrms_attendance_excel_report")
+        punch_logs = self.env.ref("bambus_hr_daily_ops.menu_bambus_hrms_punch_logs")
+        wizard = self.env.ref("attendance_custom_report.action_attendance_report_wizard")
+        self.assertEqual(menu.parent_id, punch_logs.parent_id)
+        ordered_menus = menu.parent_id.child_id.sorted(lambda record: (record.sequence, record.id))
+        self.assertEqual(ordered_menus[ordered_menus.ids.index(punch_logs.id) + 1], menu)
+        self.assertEqual(menu.action, wizard)
+        self.assertEqual((wizard.res_model, wizard.target), ("attendance.report.wizard", "new"))
+        self.assertEqual(menu.groups_id, self.env.ref("hr.group_hr_user"))
+
     def test_punch_logs_use_the_employee_profile_thumbnail(self):
         attendance = self.env["hr.attendance"]
         action = self.env.ref("bambus_hr_daily_ops.action_bambus_hrms_punch_logs")

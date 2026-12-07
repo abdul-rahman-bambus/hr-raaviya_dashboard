@@ -20,6 +20,13 @@
               sequence="22"
               groups="hr.group_hr_user"/>
 
+    <menuitem id="menu_bambus_hrms_attendance_excel_report"
+              name="Attendance Excel Report"
+              parent="menu_bambus_hrms_attendance"
+              action="attendance_custom_report.action_attendance_report_wizard"
+              sequence="23"
+              groups="hr.group_hr_user"/>
+
     <!-- Time Off shortcuts retain Odoo's models, access rules and forms. -->
     <menuitem id="menu_bambus_hrms_time_off"
               name="Time Off"
