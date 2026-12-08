@@ -1,6 +1,9 @@
+import logging
 from odoo.http import request
 from odoo import http, _, fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError, UserError
+
+_logger = logging.getLogger(__name__)
 
 class PortalCalendar(http.Controller):
 
@@ -144,6 +147,36 @@ class PortalCalendar(http.Controller):
             if field_name in attendance_data
         }
 
+    @staticmethod
+    def _rollover_mobile_checkout(attendance, values):
+        """Handle a stale mobile checkout request as the next workday's check-in."""
+        at = fields.Datetime.to_datetime(values.get('check_out'))
+        Attendance = attendance.env['hr.attendance']
+        if not at or not attendance._is_new_attendance_day(at):
+            if at and attendance.missing_checkout:
+                raise UserError(_("HR must enter the checkout for the earlier attendance."))
+            return Attendance.browse()
+
+        employee = attendance.employee_id
+        saved = Attendance.search([('employee_id', '=', employee.id), ('check_in', '=', at)], limit=1)
+        if saved:
+            return saved
+        active = Attendance._open_attendance_at(employee, at)
+        if active:
+            if not active._is_new_attendance_day(at):
+                raise UserError(_("This punch cannot be applied to the earlier attendance. Refresh the app before punching again."))
+            active._mark_missing_checkout()
+
+        check_in = {'employee_id': employee.id, 'check_in': at}
+        for incoming, stored in {
+            'recognized_face_checkout': 'recognized_face_checkin',
+            'out_latitude': 'in_latitude', 'out_longitude': 'in_longitude',
+            'checkout_address': 'checkin_address', 'out_mode': 'in_mode',
+        }.items():
+            if values.get(incoming):
+                check_in[stored] = values[incoming]
+        return Attendance.create(check_in)
+
     @http.route(["/face_attendance"], type="json", auth="user")
     def portal_check_user(self, **kw):
         can_manage_all = self._can_manage_all_attendances()
@@ -163,102 +196,171 @@ class PortalCalendar(http.Controller):
         Attendance = request.env["hr.attendance"].sudo().with_company(company).with_context(
             bambus_attendance_event_source="routine")
 
+        conflicts = []
         employees = kw.get("employees") or []
         for employee_data in employees:
-            employee_company = self._get_company(employee_data.get("company_id")) or company
-            target_employee = self._get_target_employee(
-                employee_data.get("odoo_id"), current_employee, can_manage_all, employee_company
-            )
-            if not target_employee:
-                continue
-            values = self._prepare_employee_values(employee_data)
-            if values:
-                target_employee.with_company(target_employee.company_id).write(values)
+            try:
+                with request.env.cr.savepoint():
+                    employee_company = self._get_company(employee_data.get("company_id")) or company
+                    target_employee = self._get_target_employee(
+                        employee_data.get("odoo_id"), current_employee, can_manage_all, employee_company
+                    )
+                    if not target_employee:
+                        continue
+                    values = self._prepare_employee_values(employee_data)
+                    if values:
+                        target_employee.with_company(target_employee.company_id).write(values)
+            except (ValidationError, UserError, Exception) as exc:
+                _logger.warning("Employee sync conflict (odoo_id=%s): %s", employee_data.get("odoo_id"), exc)
+                conflicts.append({
+                    "type": "employee",
+                    "odoo_id": employee_data.get("odoo_id"),
+                    "error": str(exc),
+                })
 
         deleted_ids = []
-        old_attendances = kw.get("update_attendance") or []
-        for old_attendance in old_attendances:
-            domain = [("id", "=", old_attendance.get("odoo_id"))]
-            if not can_manage_all:
-                domain.append(("employee_id", "=", current_employee.id))
-                domain.append(("employee_id.company_id", "=", company.id))
-            attendance = Attendance.search(domain, limit=1)
-            if not attendance:
-                if old_attendance.get("odoo_id"):
-                    deleted_ids.append(old_attendance.get("odoo_id"))
-                continue
-
-            values = {
-                field_name: old_attendance.get(field_name)
-                for field_name in (
-                    "check_out",
-                    "recognized_face_checkout",
-                    "out_latitude",
-                    "out_longitude",
-                    "checkin_address",
-                    "checkout_address",
-                    "out_mode",
-                    "location_track_logs",
-                )
-                if field_name in old_attendance
-            }
-            if values:
-                attendance.with_company(attendance.employee_id.company_id).write(values)
-
-        new_attendances = kw.get("create_attendance") or []
         attendance_ids = Attendance.browse()
         attendance_ids_by_client_id = {}
+        old_attendances = kw.get("update_attendance") or []
+        for old_attendance in old_attendances:
+            attendance = Attendance.browse()
+            try:
+                with request.env.cr.savepoint():
+                    domain = [("id", "=", old_attendance.get("odoo_id"))]
+                    if not can_manage_all:
+                        domain.append(("employee_id", "=", current_employee.id))
+                        domain.append(("employee_id.company_id", "=", company.id))
+                    attendance = Attendance.search(domain, limit=1)
+                    if not attendance:
+                        if old_attendance.get("odoo_id"):
+                            deleted_ids.append(old_attendance.get("odoo_id"))
+                        continue
+
+                    values = {
+                        field_name: old_attendance.get(field_name)
+                        for field_name in (
+                            "check_out",
+                            "recognized_face_checkout",
+                            "out_latitude",
+                            "out_longitude",
+                            "checkin_address",
+                            "checkout_address",
+                            "out_mode",
+                            "location_track_logs",
+                        )
+                        if field_name in old_attendance
+                    }
+                    if values:
+                        attendance = attendance.with_company(attendance.employee_id.company_id)
+                        if attendance.employee_id.company_id.manual_checkout_required:
+                            Attendance._lock_punch_employee(attendance.employee_id)
+                        rolled_over = self._rollover_mobile_checkout(attendance, values)
+                        if rolled_over:
+                            attendance_ids |= rolled_over
+                        else:
+                            attendance.write(values)
+            except (ValidationError, UserError, Exception) as exc:
+                _logger.warning("Attendance update conflict (odoo_id=%s): %s", old_attendance.get("odoo_id"), exc)
+                emp_rec = attendance.employee_id if attendance else request.env["hr.employee"].browse()
+                conflicts.append({
+                    "type": "update",
+                    "odoo_id": old_attendance.get("odoo_id"),
+                    "employee_id": emp_rec.id or old_attendance.get("employee_id"),
+                    "employee_name": emp_rec.name if emp_rec else None,
+                    "error": str(exc),
+                })
+
+        new_attendances = kw.get("create_attendance") or []
         for attendance_data in new_attendances:
             client_id = attendance_data.get("attendance_client_id")
+            target_employee = request.env["hr.employee"].browse()
+            try:
+                with request.env.cr.savepoint():
+                    attendance_company = self._get_company(attendance_data.get("company_id")) or company
+                    target_employee = self._get_target_employee(
+                        attendance_data.get("employee_id"), current_employee, can_manage_all, attendance_company
+                    )
+                    if not target_employee:
+                        continue
 
-            attendance_company = self._get_company(attendance_data.get("company_id")) or company
-            target_employee = self._get_target_employee(
-                attendance_data.get("employee_id"), current_employee, can_manage_all, attendance_company
-            )
-            if not target_employee:
-                continue
+                    values = self._prepare_attendance_values(attendance_data, target_employee.id)
+                    attendance_env = Attendance.with_company(target_employee.company_id)
+                    manual = target_employee.company_id.manual_checkout_required
+                    if manual:
+                        attendance_env._lock_punch_employee(target_employee)
+                    existing = attendance_env.browse()
+                    matched_by_client_id = False
+                    if client_id:
+                        existing = attendance_env.search(
+                            [
+                                ("attendance_client_id", "=", client_id),
+                                ("employee_id", "=", target_employee.id),
+                            ],
+                            limit=1,
+                        )
+                        matched_by_client_id = bool(existing)
 
-            values = self._prepare_attendance_values(attendance_data, target_employee.id)
-            attendance_env = Attendance.with_company(target_employee.company_id)
-            existing = attendance_env.browse()
-            matched_by_client_id = False
-            if client_id:
-                existing = attendance_env.search(
-                    [
-                        ("attendance_client_id", "=", client_id),
-                        ("employee_id", "=", target_employee.id),
-                    ],
-                    limit=1,
+                    if not existing:
+                        existing = attendance_env.search(
+                            [
+                                ("employee_id", "=", target_employee.id),
+                                ("check_out", "=", False),
+                                ("missing_checkout", "=", False),
+                            ],
+                            order="check_in desc",
+                            limit=1,
+                        )
+
+                    if existing and manual and values.get('check_in'):
+                        at = fields.Datetime.to_datetime(values['check_in'])
+                        if existing._is_new_attendance_day(at):
+                            if matched_by_client_id:
+                                replay = attendance_env.search([
+                                    ('employee_id', '=', target_employee.id), ('check_in', '=', at),
+                                ], limit=1)
+                                if replay:
+                                    attendance_ids |= replay
+                                    attendance_ids_by_client_id[client_id] = replay.id
+                                    continue
+                                values.pop('attendance_client_id', None)
+                            existing._mark_missing_checkout()
+                            existing = attendance_env.browse()
+
+                    if existing:
+                        update_values = values if matched_by_client_id else self._prepare_open_attendance_update_values(attendance_data)
+                        rolled_over = self._rollover_mobile_checkout(existing, update_values)
+                        if rolled_over:
+                            existing = rolled_over
+                        elif update_values and not existing.missing_checkout:
+                            existing.write(update_values)
+                        attendance_ids |= existing
+                        if client_id:
+                            attendance_ids_by_client_id[client_id] = existing.id
+                    else:
+                        created_attendance = attendance_env.create(values)
+                        attendance_ids |= created_attendance
+                        if client_id:
+                            attendance_ids_by_client_id[client_id] = created_attendance.id
+            except (ValidationError, UserError, Exception) as exc:
+                _logger.warning(
+                    "Attendance create conflict (client_id=%s, employee_id=%s): %s",
+                    client_id,
+                    attendance_data.get("employee_id"),
+                    exc,
                 )
-                matched_by_client_id = bool(existing)
-
-            if not existing:
-                existing = attendance_env.search(
-                    [
-                        ("employee_id", "=", target_employee.id),
-                        ("check_out", "=", False),
-                    ],
-                    order="check_in desc",
-                    limit=1,
-                )
-
-            if existing:
-                update_values = values if matched_by_client_id else self._prepare_open_attendance_update_values(attendance_data)
-                if update_values:
-                    existing.write(update_values)
-                attendance_ids |= existing
-                if client_id:
-                    attendance_ids_by_client_id[client_id] = existing.id
-            else:
-                created_attendance = attendance_env.create(values)
-                attendance_ids |= created_attendance
-                if client_id:
-                    attendance_ids_by_client_id[client_id] = created_attendance.id
+                conflicts.append({
+                    "type": "create",
+                    "attendance_client_id": client_id,
+                    "employee_id": attendance_data.get("employee_id"),
+                    "employee_name": target_employee.name if target_employee else None,
+                    "error": str(exc),
+                })
 
         return {
             "new_attendance_ids": attendance_ids.ids,
             "new_attendance_ids_by_client_id": attendance_ids_by_client_id,
             "deleted_attendance_ids": deleted_ids,
+            "conflicts": conflicts,
         }
 
     @http.route(["/face_attendance/update_live_location"], type="json", auth="public")
@@ -445,11 +547,10 @@ class PortalCalendar(http.Controller):
         if not employee:
             return {"status": "error", "message": "Employee not found", "points": [], "is_checked_in": False}
 
-        # Check attendance state (active open attendance where check_out is False)
-        open_attendance = request.env['hr.attendance'].sudo().search([
-            ('employee_id', '=', employee.id),
-            ('check_out', '=', False)
-        ], limit=1, order='check_in desc')
+        now = fields.Datetime.now()
+        open_attendance = request.env['hr.attendance'].sudo()._open_attendance_at(employee, now)
+        if open_attendance and open_attendance._is_new_attendance_day(now):
+            open_attendance = open_attendance.browse()
 
         is_checked_in = bool(open_attendance)
         points = []

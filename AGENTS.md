@@ -20,8 +20,7 @@ Read the root README and the affected module documentation before changing behav
   Preserve intermediate split sessions/lunch gaps; use the pencil list to remove
   punches. Status edits must not approve money or erase saved adjustments.
   Punch corrections that change a calculated Fine/OT proposal supersede affected
-  approved/excluded decisions into submitted re-review. Removing the last punch
-  also supersedes a nonzero approval. Both paths retain full previous
+  approved/excluded decisions into submitted re-review, retaining full previous
   decisions in append-only audits. Keep zero proposals reviewable; block draft
   computation/confirmation until resolved. Unaffected approvals, no-op writes
   and finalized salary lines remain saved.
@@ -32,8 +31,8 @@ Read the root README and the affected module documentation before changing behav
   financial decisions. Unchanged proposal refresh must not invalidate open reviews.
 - Resolve templates per attendance date: effective employee template, effective
   company template, then legacy fallback. Respect company and contract boundaries.
-- Paid Weekly Offs give normal paid-day credit to Monthly contracts. Paid Public
-  Holidays give it to Monthly and Daily contracts. Keep underlying field names and
+- Paid Weekly Offs and Paid Public Holidays give normal paid-day credit to Monthly
+  contracts only, despite the shortened labels. Keep underlying field names and
   saved values stable. Weekly-off credit defaults on; public-holiday credit defaults
   off. Neither creates leave requests or consumes leave balances.
 - Dashboard paid-day statuses are derived using payroll eligibility helpers; only
@@ -42,8 +41,7 @@ Read the root README and the affected module documentation before changing behav
   punches/leaves. Keep derived status keys out of persisted sheet status values.
 - Per-employee/date/type paid-day decisions live in append-only
   `bambus.attendance.paid.day.decision` history. Use the validated HR action with
-  an optional withhold reason, a required restore reason and company checks. Never
-  mutate history or infer withholding from Absent.
+  reason/company checks; never mutate history or infer withholding from Absent.
   Shared eligibility helpers exclude withheld credits in payroll and reports.
   Withheld Monthly special dates also bypass normal worked-hours fallback; retain
   actual work statistics and approved OT/fines. Restore reapplies current eligibility.
@@ -53,10 +51,6 @@ Read the root README and the affected module documentation before changing behav
   silently recomputing salary; finalized rows and amounts remain snapshots.
   Use unpaid derived statuses only on otherwise unmarked dates, and show a separate
   withheld indicator on worked/manual/leave rows. Never persist derived status keys.
-  On an HR-marked regular absence with completed attendance, an explicit
-  withhold decision removes Monthly/Daily regular pay, hours and worked-day
-  credit from recomputed payroll. Keep raw punches, paid leave and approved
-  financial adjustments independent. Restore uses the current rules.
 - Weekly Off Policy and Public Holiday Policy independently control additional
   work earnings. The paid-day booleans do not replace those policies. Weekly-off
   rates come from the Overtime tab; holidays have their own calculation/rate policy.

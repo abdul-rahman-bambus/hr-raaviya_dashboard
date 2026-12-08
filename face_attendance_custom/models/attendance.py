@@ -2,7 +2,12 @@ from datetime import datetime, time, timedelta
 import pytz
 
 from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+from odoo.tools import create_index
 from .employee import build_google_maps_route_url
+
+
+_MARK_MISSING_CHECKOUT = object()
 
 
 class HrAttendanceInherit(models.Model):
@@ -18,6 +23,87 @@ class HrAttendanceInherit(models.Model):
     tracking_route_url = fields.Char("Open tracking route", compute="_compute_tracking_route_url")
 
     expected_checkout_time = fields.Datetime("Expected Checkout Time", compute="_compute_expected_checkout_time")
+    missing_checkout = fields.Boolean("Missing Checkout", readonly=True, copy=False)
+
+    def init(self):
+        super().init()
+        create_index(
+            self.env.cr, "face_attendance_missing_checkout_idx", self._table,
+            ["employee_id", "check_in"], where="missing_checkout IS TRUE",
+        )
+
+    @api.model
+    def _lock_punch_employee(self, employee):
+        # A concurrent punch retries with a fresh snapshot under Odoo's
+        # repeatable-read isolation, even when it started before this punch committed.
+        self.env.cr.execute("UPDATE hr_employee SET id = id WHERE id = %s", [employee.id])
+
+    @api.model
+    def _open_attendance_at(self, employee, at):
+        return self.search([
+            ('employee_id', '=', employee.id), ('check_in', '<=', at),
+            ('check_out', '=', False), ('missing_checkout', '=', False),
+        ], order='check_in desc, id desc', limit=1)
+
+    def _is_new_attendance_day(self, at):
+        """An overnight checkout belongs to the prior shift until its scheduled end."""
+        self.ensure_one()
+        employee = self.employee_id
+        if not employee.company_id.manual_checkout_required or at <= self.check_in:
+            return False
+        calendar = employee.resource_calendar_id
+        tz = pytz.timezone(calendar.tz or employee._get_tz())
+        local_in = pytz.UTC.localize(self.check_in).astimezone(tz)
+        local_at = pytz.UTC.localize(at).astimezone(tz)
+        if local_at.date() == local_in.date():
+            return False
+
+        next_day = local_in.date() + timedelta(days=1)
+        midnight = tz.localize(datetime.combine(next_day, time.min), is_dst=False)
+        if not calendar or employee.is_flexible:
+            return True
+        next_midnight = tz.localize(datetime.combine(next_day + timedelta(days=1), time.min), is_dst=False)
+        intervals = calendar.sudo()._attendance_intervals_batch(
+            local_in, next_midnight, resources=employee.resource_id.sudo(), tz=tz,
+        )[employee.resource_id.id]
+        # Odoo represents 24:00 as the last microsecond of the day.
+        edge = timedelta(microseconds=1)
+        if not any(start < midnight <= stop + edge for start, stop, _rules in intervals):
+            return True
+        shift_end = midnight
+        for start, stop, _rules in intervals:
+            if start <= shift_end + edge and stop > shift_end:
+                shift_end = stop
+        if shift_end == midnight:
+            return True
+        grace = timedelta(hours=max(employee.company_id.auto_check_out_tolerance, 0))
+        return local_at > shift_end + grace
+
+    def _mark_missing_checkout(self):
+        self.filtered(lambda record: not record.check_out and not record.missing_checkout).with_context(
+            _mark_missing_checkout=_MARK_MISSING_CHECKOUT,
+        ).write({'missing_checkout': True})
+
+    @api.constrains('check_in', 'check_out', 'employee_id', 'missing_checkout')
+    def _check_validity(self):
+        """Retain standard overlap checks and count only live records as open."""
+        open_records = self.filtered(lambda attendance: not attendance.check_out)
+        missing = self.search([
+            ('employee_id', 'in', open_records.employee_id.ids), ('missing_checkout', '=', True),
+        ]) if open_records else self.browse()
+        special = open_records.filtered(lambda attendance: attendance.employee_id in missing.employee_id)
+        super(HrAttendanceInherit, self - special)._check_validity()
+        for attendance in special:
+            domain = [('employee_id', '=', attendance.employee_id.id), ('id', '!=', attendance.id)]
+            if self.search_count(domain + [
+                '|', ('check_in', '=', attendance.check_in),
+                '&', ('check_in', '<', attendance.check_in), ('check_out', '>', attendance.check_in),
+            ], limit=1):
+                raise ValidationError(_("This check-in overlaps another attendance for %s.", attendance.employee_id.name))
+            if not attendance.missing_checkout and self.search_count(domain + [
+                ('check_out', '=', False), ('missing_checkout', '=', False),
+            ], limit=1):
+                raise ValidationError(_("%s already has an active attendance.", attendance.employee_id.name))
 
     @api.depends("location_track_logs", "in_latitude", "in_longitude", "out_latitude", "out_longitude")
     def _compute_tracking_route_url(self):
@@ -101,13 +187,67 @@ class HrAttendanceInherit(models.Model):
                 record.location_track_logs = json.dumps(summary)
 
     def write(self, vals):
+        if 'missing_checkout' in vals and self.env.context.get('_mark_missing_checkout') is not _MARK_MISSING_CHECKOUT:
+            raise ValidationError(_("Missing Checkout is set by the attendance workflow. Enter the actual checkout to resolve it."))
+        if vals.get('check_out') and any(self.mapped('missing_checkout')):
+            vals = dict(vals, missing_checkout=False)
         res = super().write(vals)
         if "check_out" in vals and vals.get("check_out"):
             self._summarize_location_track_logs()
         return res
 
+    @api.constrains('check_in', 'check_out', 'employee_id')
+    def _check_validity(self):
+        """Allow creating a new open check-in on a new day even if a previous day's attendance has no check_out,
+        while still enforcing same-day single open attendance and no overlapping time slices."""
+        for attendance in self:
+            last_attendance_before_check_in = self.env['hr.attendance'].search([
+                ('employee_id', '=', attendance.employee_id.id),
+                ('check_in', '<=', attendance.check_in),
+                ('id', '!=', attendance.id),
+            ], order='check_in desc', limit=1)
+            if (
+                last_attendance_before_check_in
+                and last_attendance_before_check_in.check_out
+                and last_attendance_before_check_in.check_out > attendance.check_in
+            ):
+                raise ValidationError(_(
+                    "Cannot create new attendance record for %(empl_name)s, the employee was already checked in on %(datetime)s",
+                    empl_name=attendance.employee_id.name,
+                    datetime=format_datetime(self.env, attendance.check_in, dt_format=False),
+                ))
+
+            if not attendance.check_out:
+                day_start_utc, _local_date = self._get_day_start_and_day(attendance.employee_id, attendance.check_in)
+                same_day_open = self.env['hr.attendance'].search([
+                    ('employee_id', '=', attendance.employee_id.id),
+                    ('check_out', '=', False),
+                    ('check_in', '>=', day_start_utc),
+                    ('id', '!=', attendance.id),
+                ], order='check_in desc', limit=1)
+                if same_day_open:
+                    raise ValidationError(_(
+                        "Cannot create new attendance record for %(empl_name)s, the employee hasn't checked out since %(datetime)s",
+                        empl_name=attendance.employee_id.name,
+                        datetime=format_datetime(self.env, same_day_open.check_in, dt_format=False),
+                    ))
+            else:
+                last_attendance_before_check_out = self.env['hr.attendance'].search([
+                    ('employee_id', '=', attendance.employee_id.id),
+                    ('check_in', '<', attendance.check_out),
+                    ('id', '!=', attendance.id),
+                ], order='check_in desc', limit=1)
+                if last_attendance_before_check_out and last_attendance_before_check_in != last_attendance_before_check_out:
+                    raise ValidationError(_(
+                        "Cannot create new attendance record for %(empl_name)s, the employee was already checked in on %(datetime)s",
+                        empl_name=attendance.employee_id.name,
+                        datetime=format_datetime(self.env, last_attendance_before_check_out.check_in, dt_format=False),
+                    ))
+
     @api.model_create_multi
     def create(self, vals_list):
+        if any(values.get('missing_checkout') for values in vals_list):
+            raise ValidationError(_("Missing Checkout is set by the attendance workflow."))
         records = super().create(vals_list)
         for rec in records:
             if rec.check_out:
@@ -194,6 +334,8 @@ class HrAttendanceInherit(models.Model):
         """Close open scheduled-day attendances at scheduled end + tolerance; ignore unscheduled/off-days."""
         to_verify = self.search([
             ("check_out", "=", False),
+            ("missing_checkout", "=", False),
+            ("employee_id.company_id.manual_checkout_required", "=", False),
             ("employee_id.company_id.auto_check_out", "=", True),
         ])
         if not to_verify:
