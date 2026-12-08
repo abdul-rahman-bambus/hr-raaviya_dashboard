@@ -45,13 +45,17 @@ class HrEmployee(models.Model):
     def _is_paid_day_withheld(self, day, kind):
         return self._get_paid_day_decision(day, kind).action == 'withhold'
 
-    def _get_withheld_regular_pay_dates(self, date_from, date_to):
+    def _get_withheld_paid_day_decisions(self, date_from, date_to, kinds):
+        """Latest, still-active HR withholding by date and type."""
         self.ensure_one()
         decisions = self.env['bambus.attendance.paid.day.decision'].sudo().search([
             ('employee_id', '=', self.id), ('company_id', '=', self.company_id.id),
-            ('kind', '=', 'regular'), ('date', '>=', date_from), ('date', '<=', date_to),
+            ('kind', 'in', kinds), ('date', '>=', date_from), ('date', '<=', date_to),
         ], order='id desc')
         latest = {}
         for decision in decisions:
-            latest.setdefault(decision.date, decision.action)
-        return {day for day, action in latest.items() if action == 'withhold'}
+            latest.setdefault((decision.date, decision.kind), decision)
+        return {key: decision for key, decision in latest.items() if decision.action == 'withhold'}
+
+    def _get_withheld_regular_pay_dates(self, date_from, date_to):
+        return {day for day, _kind in self._get_withheld_paid_day_decisions(date_from, date_to, ['regular'])}

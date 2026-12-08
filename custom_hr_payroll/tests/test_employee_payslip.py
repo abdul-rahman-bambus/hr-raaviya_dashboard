@@ -1,12 +1,17 @@
 from datetime import date
 from unittest.mock import patch
+from types import SimpleNamespace
+from zipfile import ZipFile
+from io import BytesIO
 
 from lxml import html
 
 from odoo import Command, fields
+from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
 
+@tagged("post_install", "-at_install")
 class TestEmployeePayslip(TransactionCase):
 
     @classmethod
@@ -169,7 +174,9 @@ class TestEmployeePayslip(TransactionCase):
         self.assertEqual(slip._get_saved_payable_days(), 0.5)
         self.assertEqual(slip.net_pay, 442.5)
 
-    def test_monthly_print_accounts_for_days_without_day_credit(self):
+    def test_monthly_print_and_excel_agree_on_absences_and_withholding(self):
+        if 'bambus.attendance.paid.day.decision' not in self.env:
+            self.skipTest('The withholding module is needed for this test.')
         slip = self.slip('monthly')
         calendar = self.env['resource.calendar'].create({
             'name': 'Monthly schedule fixture', 'tz': 'UTC',
@@ -187,7 +194,7 @@ class TestEmployeePayslip(TransactionCase):
         self.env['resource.calendar.leaves'].create([
             {'name': 'Holiday fixture', 'calendar_id': calendar.id, 'company_id': slip.company_id.id,
              'date_from': f'2026-11-{day:02d} 00:00:00', 'date_to': f'2026-11-{day:02d} 23:59:59'}
-            for day in (6, 8, 9)
+            for day in (6, 7, 9)
         ])
         self.env['hr.payslip.worked.days'].create([
             {'payslip_id': slip.id, 'contract_id': slip.contract_id.id,
@@ -197,18 +204,55 @@ class TestEmployeePayslip(TransactionCase):
                 ('PAID_PUBLIC_HOLIDAY', 'Paid Public Holiday Credit', 3),
             )
         ])
+        decisions = self.env['bambus.attendance.paid.day.decision']
+        base = {'employee_id': self.employee.id, 'actor_id': self.env.uid}
+        decisions.create([
+            {**base, 'date': '2026-11-22', 'kind': 'weekly_off', 'action': 'withhold', 'reason': 'HR decision'},
+            {**base, 'date': '2026-11-29', 'kind': 'weekly_off', 'action': 'withhold'},
+        ])
         self.save_lines(slip, {'BASIC_MONTHLY': 20000, 'GROSS': 20000, 'NET': 20000})
 
         with patch.object(fields.Date, 'context_today', return_value=date(2026, 12, 1)):
             summary = slip._employee_payslip_print_data()
-            self.assertEqual((summary['payable_days'], summary['absence_days'], summary['other_days']), (15, 14, 1))
+            self.assertEqual((summary['payable_days'], summary['absence_days']), (15, 15))
             self.assertEqual(summary['net'], 20000)
             report = self.env.ref('hr_payroll_community.hr_payslip_report_action')
             rendered, _format = report._render_qweb_html(report.report_name, slip.ids)
             document = html.fromstring(rendered)
             self.assertEqual(document.xpath(
-                "//td[normalize-space()='Other days without day credit']/following-sibling::td[1]/span/text()"
-            ), ['1.00'])
+                "//td[normalize-space()='Absent days']/following-sibling::td[1]/span/text()"
+            ), ['15.00'])
+            self.assertNotIn('Withheld weekly offs', document.text_content())
+            self.assertNotIn('Withheld public holidays', document.text_content())
+            self.assertNotIn('Other days without day credit', document.text_content())
+            if 'report.attendance_custom_report.attendance_xlsx' in self.env:
+                xlsx = self.env['report.attendance_custom_report.attendance_xlsx']
+                period = SimpleNamespace(date_start=slip.date_from, date_end=slip.date_to)
+                totals = xlsx._totals_for_emp(self.employee, period)
+                self.assertEqual((len(totals['daily']), totals['absent_days']), (30, 15))
+                self.assertEqual(totals['daily'][date(2026, 11, 22)]['note'], 'Withheld weekly off · HR decision')
+                self.assertEqual(totals['daily'][date(2026, 11, 29)]['note'], 'Withheld weekly off')
+                action = self.env.ref('attendance_custom_report.action_attendance_xlsx')
+                for report_type in ('attendance', 'monthly'):
+                    wizard = self.env['attendance.report.wizard'].create({
+                        'date_start': slip.date_from, 'date_end': slip.date_to,
+                        'employee_ids': [Command.set(self.employee.ids)], 'report_type': report_type,
+                    })
+                    content, _format = action._render_xlsx(action.report_name, wizard.ids, data={})
+                    with ZipFile(BytesIO(content)) as archive:
+                        self.assertIn('Withheld weekly off · HR decision'.encode(), archive.read('xl/sharedStrings.xml'))
 
-        with patch.object(fields.Date, 'context_today', return_value=date(2026, 11, 30)):
-            self.assertEqual(slip._employee_payslip_print_data()['other_days'], 0)
+
+            decisions.create({
+                **base, 'date': '2026-11-22', 'kind': 'weekly_off', 'action': 'restore', 'reason': 'Restored',
+            })
+            self.assertEqual(slip._get_printed_absence_days(), 14)
+            decisions.create({
+                **base, 'date': '2026-11-09', 'kind': 'public_holiday', 'action': 'withhold', 'reason': 'HR decision',
+            })
+            self.assertEqual(slip._get_printed_absence_days(), 15)
+            if 'report.attendance_custom_report.attendance_xlsx' in self.env:
+                daily = xlsx._compute_employee_daily(self.employee, period, contract=slip.contract_id)
+                self.assertFalse(daily[date(2026, 11, 22)]['note'].startswith('Withheld'))
+                self.assertEqual(daily[date(2026, 11, 9)]['note'], 'Withheld public holiday · HR decision')
+                self.assertEqual(sum(info['absence_days'] for info in daily.values()), 15)
