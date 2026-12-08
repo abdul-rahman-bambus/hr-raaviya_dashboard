@@ -168,3 +168,47 @@ class TestEmployeePayslip(TransactionCase):
         self.assertIn('Personal Leave · Unpaid leave', report_text)
         self.assertEqual(slip._get_saved_payable_days(), 0.5)
         self.assertEqual(slip.net_pay, 442.5)
+
+    def test_monthly_print_accounts_for_days_without_day_credit(self):
+        slip = self.slip('monthly')
+        calendar = self.env['resource.calendar'].create({
+            'name': 'Monthly schedule fixture', 'tz': 'UTC',
+            'attendance_ids': [
+                Command.create({'name': 'Work', 'dayofweek': str(day), 'day_period': 'morning',
+                                'hour_from': 9, 'hour_to': 17}) for day in range(6)
+            ],
+        })
+        slip.contract_id.resource_calendar_id = calendar
+        self.employee.resource_calendar_id = calendar
+        self.env['hr.attendance'].create([
+            {'employee_id': self.employee.id, 'check_in': f'2026-11-{day:02d} 09:00:00',
+             'check_out': f'2026-11-{day:02d} 17:00:00'} for day in (2, 3, 4, 5, 10, 11, 12, 13, 14)
+        ])
+        self.env['resource.calendar.leaves'].create([
+            {'name': 'Holiday fixture', 'calendar_id': calendar.id, 'company_id': slip.company_id.id,
+             'date_from': f'2026-11-{day:02d} 00:00:00', 'date_to': f'2026-11-{day:02d} 23:59:59'}
+            for day in (6, 8, 9)
+        ])
+        self.env['hr.payslip.worked.days'].create([
+            {'payslip_id': slip.id, 'contract_id': slip.contract_id.id,
+             'code': code, 'name': name, 'number_of_days': days}
+            for code, name, days in (
+                ('DAYSWORKED', 'Normal Working Days', 9), ('PAID_WEEKLY_OFF', 'Paid Weekly Off Credit', 3),
+                ('PAID_PUBLIC_HOLIDAY', 'Paid Public Holiday Credit', 3),
+            )
+        ])
+        self.save_lines(slip, {'BASIC_MONTHLY': 20000, 'GROSS': 20000, 'NET': 20000})
+
+        with patch.object(fields.Date, 'context_today', return_value=date(2026, 12, 1)):
+            summary = slip._employee_payslip_print_data()
+            self.assertEqual((summary['payable_days'], summary['absence_days'], summary['other_days']), (15, 14, 1))
+            self.assertEqual(summary['net'], 20000)
+            report = self.env.ref('hr_payroll_community.hr_payslip_report_action')
+            rendered, _format = report._render_qweb_html(report.report_name, slip.ids)
+            document = html.fromstring(rendered)
+            self.assertEqual(document.xpath(
+                "//td[normalize-space()='Other days without day credit']/following-sibling::td[1]/span/text()"
+            ), ['1.00'])
+
+        with patch.object(fields.Date, 'context_today', return_value=date(2026, 11, 30)):
+            self.assertEqual(slip._employee_payslip_print_data()['other_days'], 0)
