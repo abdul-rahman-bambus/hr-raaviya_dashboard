@@ -39,13 +39,12 @@ class HrAttendanceOvertime(models.Model):
     def _shift_bounds_local(self, tz, d, shifts):
         bounds = []
         for hf, ht in shifts:
-            midnight = datetime.combine(d, time.min)
-            start_at = midnight + timedelta(minutes=round(hf * 60))
-            end_at = midnight + timedelta(minutes=round(ht * 60))
-            if end_at <= start_at:
-                end_at += timedelta(days=1)
-            start = tz.localize(start_at)
-            end = tz.localize(end_at)
+            sh = int(hf); sm = int(round((hf - sh) * 60))
+            eh = int(ht); em = int(round((ht - eh) * 60))
+            start = tz.localize(datetime(d.year, d.month, d.day, sh, sm, 0))
+            end = tz.localize(datetime(d.year, d.month, d.day, eh, em, 0))
+            if end <= start:
+                end = end + timedelta(days=1)
             bounds.append((start, end))
         return bounds
 

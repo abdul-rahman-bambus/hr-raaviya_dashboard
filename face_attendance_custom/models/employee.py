@@ -1,7 +1,3 @@
-from datetime import datetime, time
-
-import pytz
-
 from odoo import api, models, fields
 
 
@@ -46,63 +42,6 @@ class HrAEmployeeInherit(models.Model):
     track_map_url = fields.Char("Open in Maps", compute="_compute_track_map_url")
     tracking_route_url = fields.Char("Open tracking route", compute="_compute_tracking_route_url")
     location_log_ids = fields.One2many("hr.employee.location.log", "employee_id", string="Location Logs")
-
-    @api.depends('last_attendance_id.check_in', 'last_attendance_id.check_out',
-                 'last_attendance_id.missing_checkout', 'company_id.manual_checkout_required')
-    def _compute_attendance_state(self):
-        super()._compute_attendance_state()
-        now = fields.Datetime.now()
-        for employee in self.filtered(lambda employee: employee.attendance_state == 'checked_in'):
-            attendance = employee.last_attendance_id.sudo()
-            if attendance.missing_checkout or attendance._is_new_attendance_day(now):
-                employee.attendance_state = 'checked_out'
-
-    def _attendance_action_change(self, geo_information=None):
-        self.ensure_one()
-        if not self.company_id.manual_checkout_required:
-            return super()._attendance_action_change(geo_information)
-
-        Attendance = self.env['hr.attendance']
-        Attendance._lock_punch_employee(self)
-        now = fields.Datetime.now()
-        previous = Attendance._open_attendance_at(self, now)
-        if previous and not previous._is_new_attendance_day(now):
-            previous.write({'check_out': now, **{
-                f'out_{key}': value for key, value in (geo_information or {}).items()
-            }})
-            return previous
-        if previous:
-            previous._mark_missing_checkout()
-        return Attendance.create({'employee_id': self.id, 'check_in': now, **{
-            f'in_{key}': value for key, value in (geo_information or {}).items()
-        }})
-
-    def _compute_hours_today(self):
-        Attendance = self.env['hr.attendance']
-        missing = Attendance.search([
-            ('employee_id', 'in', self.ids), ('missing_checkout', '=', True),
-        ])
-        manual = self.filtered('company_id.manual_checkout_required') | missing.employee_id
-        super(HrAEmployeeInherit, self - manual)._compute_hours_today()
-        now = fields.Datetime.now()
-        for employee in manual:
-            timezone = pytz.timezone(employee.tz or 'UTC')
-            local_now = pytz.UTC.localize(now).astimezone(timezone)
-            start = timezone.localize(datetime.combine(local_now.date(), time.min), is_dst=False)
-            start = start.astimezone(pytz.UTC).replace(tzinfo=None)
-            attendances = Attendance.search([
-                ('employee_id', '=', employee.id), ('check_in', '<=', now),
-                ('missing_checkout', '=', False),
-                '|', ('check_out', '>=', start), ('check_out', '=', False),
-            ], order='check_in, id')
-            hours = [
-                ((attendance.check_out or now) - max(attendance.check_in, start)).total_seconds() / 3600
-                for attendance in attendances
-                if attendance.check_out or not attendance._is_new_attendance_day(now)
-            ]
-            employee.hours_today = sum(hours)
-            employee.last_attendance_worked_hours = hours[-1] if hours else 0
-            employee.hours_previously_today = sum(hours[:-1])
 
     @api.depends("track_latitude", "track_longitude")
     def _compute_track_map_url(self):
@@ -158,10 +97,10 @@ class HrAEmployeeInherit(models.Model):
                 "is_checked_in": False,
                 "attendance_state": "checked_out",
             }
-        now = fields.Datetime.now()
-        open_attendance = self.env["hr.attendance"].sudo()._open_attendance_at(employee, now)
-        if open_attendance and open_attendance._is_new_attendance_day(now):
-            open_attendance = open_attendance.browse()
+        open_attendance = self.env["hr.attendance"].sudo().search([
+            ("employee_id", "=", employee.id),
+            ("check_out", "=", False)
+        ], limit=1, order="check_in desc")
         is_checked_in = bool(open_attendance)
         today_start = fields.Datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
         logs = employee.location_log_ids.filtered(lambda l: l.timestamp and l.timestamp >= today_start)

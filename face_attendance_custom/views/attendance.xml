@@ -6,7 +6,6 @@
         <field name="inherit_id" ref="hr_attendance.hr_attendance_view_form" />
         <field name="arch" type="xml">
             <xpath expr='//field[@name="check_out"]' position='after'>
-                <field name="missing_checkout" readonly="1" invisible="not missing_checkout"/>
                 <field name="recognized_face_checkin" widget="image" readonly="1" />
                 <field name="recognized_face_checkout" widget="image" readonly="1" />
                 <field name='attendance_client_id' readonly="1" />
@@ -18,19 +17,6 @@
                 <div invisible="not track_employee or not location_track_logs" colspan="2" class="o_attendance_route_map_wrapper">
                     <widget name="attendance_route_map"/>
                 </div>
-            </xpath>
-        </field>
-    </record>
-    <record id="hr_attendance_view_filter_missing_checkout" model="ir.ui.view">
-        <field name="name">hr.attendance.search.missing.checkout</field>
-        <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="hr_attendance.hr_attendance_view_filter"/>
-        <field name="arch" type="xml">
-            <xpath expr="//filter[@name='nocheckout']" position="attributes">
-                <attribute name="domain">[('check_out', '=', False), ('missing_checkout', '=', False)]</attribute>
-            </xpath>
-            <xpath expr="//filter[@name='nocheckout']" position="after">
-                <filter name="missing_checkout" string="Missing Checkout" domain="[('missing_checkout', '=', True)]"/>
             </xpath>
         </field>
     </record>
