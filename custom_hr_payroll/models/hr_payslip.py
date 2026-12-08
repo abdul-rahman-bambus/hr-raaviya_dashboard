@@ -75,24 +75,20 @@ class HrPayslip(models.Model):
         return sum(row.number_of_days for row in rows if row.code in paid)
 
     def _get_printed_absence_days(self):
-        return self._get_printed_day_breakdown()['absence_days']
-
-    def _get_printed_day_breakdown(self):
-        """Read report categories for the authorized slip and its elapsed contract dates."""
+        """Count scheduled absences and withheld special days for the elapsed contract dates."""
         self.ensure_one()
         self.check_access('read')
-        breakdown = {'absence_days': 0.0, 'withheld_weekly_off': 0, 'withheld_public_holiday': 0}
         employee = self.employee_id
         contract = self.contract_id
         calendar = contract.resource_calendar_id or employee.resource_calendar_id
         if not (employee and contract and calendar and employee.resource_id):
-            return breakdown
+            return 0.0
         tz = pytz.timezone(calendar.tz or 'UTC')
         first = max(self.date_from, contract.date_start or self.date_from)
         today = fields.Date.context_today(self.with_context(tz=tz.zone))
         last = min(self.date_to, contract.date_end or self.date_to, today - timedelta(days=1))
         if last < first:
-            return breakdown
+            return 0.0
         start = tz.localize(datetime.combine(first, time.min)).astimezone(pytz.UTC).replace(tzinfo=None)
         end = tz.localize(datetime.combine(last + timedelta(days=1), time.min)).astimezone(pytz.UTC).replace(tzinfo=None)
         punches = self.env['hr.attendance'].sudo().search([
@@ -100,18 +96,18 @@ class HrPayslip(models.Model):
         ])
         punched_dates = {pytz.UTC.localize(punch.check_in).astimezone(tz).date() for punch in punches}
         holidays = employee._get_attendance_report_holidays(first, last, calendar, tz)
-        breakdown['absence_days'] = sum(
+        absence_days = sum(
             employee._get_report_absence_by_day(first, last, calendar, tz, holidays, punched_dates).values()
         )
         if contract.wage_type in ('monthly', 'daily') and hasattr(employee, '_get_withheld_paid_day_decisions'):
             decisions = employee._get_withheld_paid_day_decisions(first, last, ['weekly_off', 'public_holiday'])
             for day, kind in decisions:
                 if kind == 'public_holiday' and day in holidays:
-                    breakdown['withheld_public_holiday'] += 1
+                    absence_days += 1
                 elif (kind == 'weekly_off' and contract.wage_type == 'monthly' and day not in holidays
                       and employee.sudo()._is_attendance_weekly_off(day)):
-                    breakdown['withheld_weekly_off'] += 1
-        return breakdown
+                    absence_days += 1
+        return absence_days
 
     def _employee_payslip_print_data(self):
         """Present saved salary lines without evaluating any salary rules."""
@@ -159,7 +155,7 @@ class HrPayslip(models.Model):
             'payable_days': self._get_saved_payable_days((paid_leave, unpaid_leave)),
             'paid_leave_codes': paid_leave - unpaid_leave,
             'unpaid_leave_codes': unpaid_leave - paid_leave,
-            **self._get_printed_day_breakdown(),
+            'absence_days': self._get_printed_absence_days(),
             'hourly': contract.wage_type == 'hourly',
             'earnings': earnings,
             'deductions': [(name, deduction_sign * amount) for name, amount in deductions],

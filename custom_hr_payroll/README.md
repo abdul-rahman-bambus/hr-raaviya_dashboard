@@ -17,13 +17,13 @@ Printing performs no salary computation. The separate Contribution Register
 report remains available through its existing workflow.
 
 **Attendance and leave** labels saved leave rows as paid or unpaid. The PDF
-lists scheduled absences, withheld weekly offs and withheld public holidays
-from attendance and the latest active HR decisions. Scheduled absence excludes
+counts scheduled absences, withheld weekly offs and withheld public holidays
+under **Absent days**, using attendance and the latest active HR decisions. Scheduled absence excludes
 approved leave, weekly offs and public holidays. A date with punches counts as
 absent only if HR marked it Absent. Public holidays take precedence over weekly
 offs. The PDF uses saved payable days and salary, so recompute a draft when pay
 credits have changed since its last calculation. Attendance Excel uses the same
-date classifications and shows the withholding category and, for HR users, the
+absence total and shows the withholding category and, for HR users, the
 saved reason in the date's **Note**.
 
 ## Bulk confirmation of reviewed payslips

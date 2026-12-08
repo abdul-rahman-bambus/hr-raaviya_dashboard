@@ -73,7 +73,7 @@
                     </tr>
                 </table>
 
-                <t t-if="attendance_rows or summary['absence_days'] or summary['withheld_weekly_off'] or summary['withheld_public_holiday']">
+                <t t-if="attendance_rows or summary['absence_days']">
                     <h3>Attendance and leave</h3>
                     <table class="slip-lines o_ignore_layout_styling">
                         <thead>
@@ -96,16 +96,6 @@
                                 </td>
                                 <td class="slip-right">—</td>
                             </tr>
-                            <t t-foreach="[('withheld_weekly_off', 'Withheld weekly offs'),
-                                           ('withheld_public_holiday', 'Withheld public holidays')]" t-as="withheld">
-                                <tr t-if="summary[withheld[0]]">
-                                    <td t-out="withheld[1]"/>
-                                    <td class="slip-right">
-                                        <span t-out="summary[withheld[0]]" t-options="{'widget': 'float', 'precision': 2}"/>
-                                    </td>
-                                    <td class="slip-right">—</td>
-                                </tr>
-                            </t>
                         </tbody>
                     </table>
                 </t>

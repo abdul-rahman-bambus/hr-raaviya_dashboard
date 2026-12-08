@@ -281,7 +281,7 @@ class AttendanceXlsxReport(models.AbstractModel):
                 "is_weekend": is_weekend,
                 "is_holiday": is_holiday,
                 "is_absent": bool(absence_days or regular_pay_withheld),
-                "absence_days": absence_days,
+                "absence_days": 1.0 if decision and d < today else absence_days,
                 "note": note,
                 "regular_pay_withheld": regular_pay_withheld,
             }
@@ -341,7 +341,7 @@ class AttendanceXlsxReport(models.AbstractModel):
             "regular_worked_days": float(regular_worked),
             "weekend_worked_days": float(weekend_worked),
             "holiday_worked_days": float(holiday_worked),
-            "absent_regular_days": sum(info["absence_days"] for info in daily.values()),
+            "absent_days": sum(info["absence_days"] for info in daily.values()),
 
             "total_worked_hours": float(total_worked),
             "total_scheduled_hours": float(total_scheduled),
@@ -664,7 +664,7 @@ class AttendanceXlsxReport(models.AbstractModel):
         headers = [
             "S.No", "Staff",
             "Regular Days", "Weekend Days", "Public Holidays",
-            "Regular Worked", "Weekend Worked", "Holiday Worked", "Absent (Regular)",
+            "Regular Worked", "Weekend Worked", "Holiday Worked", "Absent Days",
             "Scheduled Hours", "Shortfall vs Schedule",
             "Total Worked Hours",
             "OT Hours", "OT Amount",
@@ -693,7 +693,7 @@ class AttendanceXlsxReport(models.AbstractModel):
             sheet.write(row, 5, tot["regular_worked_days"], row_fmt)
             sheet.write(row, 6, tot["weekend_worked_days"], row_fmt)
             sheet.write(row, 7, tot["holiday_worked_days"], row_fmt)
-            sheet.write(row, 8, tot["absent_regular_days"], row_fmt)
+            sheet.write(row, 8, tot["absent_days"], row_fmt)
 
             sheet.write(row, 9, self.float_to_time(tot["total_scheduled_hours"]), row_fmt)
             sheet.write(row, 10, self.float_to_time(tot["total_shortfall_hours"]), row_fmt)
