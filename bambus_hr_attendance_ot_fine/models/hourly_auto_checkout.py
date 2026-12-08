@@ -45,15 +45,20 @@ class HourlyAutoCheckoutAttendance(models.Model):
     def _cron_hourly_template_auto_check_out(self):
         now = fields.Datetime.now()
         closed = 0
-        for attendance in self.search([('check_out', '=', False), ('employee_id.active', '=', True)], order='check_in, id'):
+        domain = [('check_out', '=', False), ('employee_id.active', '=', True)]
+        if 'missing_checkout' in self._fields:
+            domain += [('missing_checkout', '=', False), ('employee_id.company_id.manual_checkout_required', '=', False)]
+        for attendance in self.search(domain, order='check_in, id'):
             due = attendance._hourly_auto_checkout_deadline()
             if not due or due > now:
                 continue
             self.env.cr.execute('SELECT id FROM hr_attendance WHERE id = %s FOR UPDATE SKIP LOCKED', [attendance.id])
             if not self.env.cr.fetchone():
                 continue
-            attendance.invalidate_recordset(['check_in', 'check_out', 'employee_id'])
-            if attendance.check_out:
+            attendance.invalidate_recordset()
+            if attendance.check_out or ('missing_checkout' in self._fields and (
+                attendance.missing_checkout or attendance.employee_id.company_id.manual_checkout_required
+            )):
                 continue
             due = attendance._hourly_auto_checkout_deadline()
             if due and due <= now:
@@ -71,7 +76,10 @@ class HourlyAutoCheckoutAttendance(models.Model):
         # scheduled employees continue through the unmodified native method.
         open_attendances = self.search([('check_out', '=', False),
             ('employee_id.company_id.auto_check_out', '=', True)])
-        excluded = open_attendances.filtered(lambda attendance: bool(attendance._hourly_unscheduled_terms()))
+        excluded = open_attendances.filtered(lambda attendance: bool(attendance._hourly_unscheduled_terms())
+            or ('missing_checkout' in self._fields and (
+                attendance.missing_checkout or attendance.employee_id.company_id.manual_checkout_required
+            )))
         source = self.with_context(bambus_attendance_event_source='routine',
                                   bambus_native_auto_checkout_exclude_ids=excluded.ids)
         return super(HourlyAutoCheckoutAttendance, source)._cron_auto_check_out()

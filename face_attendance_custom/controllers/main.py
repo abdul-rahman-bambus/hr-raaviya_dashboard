@@ -1,6 +1,6 @@
 from odoo.http import request
 from odoo import http, _, fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 class PortalCalendar(http.Controller):
 
@@ -144,6 +144,36 @@ class PortalCalendar(http.Controller):
             if field_name in attendance_data
         }
 
+    @staticmethod
+    def _rollover_mobile_checkout(attendance, values):
+        """Handle a stale mobile checkout request as the next workday's check-in."""
+        at = fields.Datetime.to_datetime(values.get('check_out'))
+        Attendance = attendance.env['hr.attendance']
+        if not at or not attendance._is_new_attendance_day(at):
+            if at and attendance.missing_checkout:
+                raise UserError(_("HR must enter the checkout for the earlier attendance."))
+            return Attendance.browse()
+
+        employee = attendance.employee_id
+        saved = Attendance.search([('employee_id', '=', employee.id), ('check_in', '=', at)], limit=1)
+        if saved:
+            return saved
+        active = Attendance._open_attendance_at(employee, at)
+        if active:
+            if not active._is_new_attendance_day(at):
+                raise UserError(_("This punch cannot be applied to the earlier attendance. Refresh the app before punching again."))
+            active._mark_missing_checkout()
+
+        check_in = {'employee_id': employee.id, 'check_in': at}
+        for incoming, stored in {
+            'recognized_face_checkout': 'recognized_face_checkin',
+            'out_latitude': 'in_latitude', 'out_longitude': 'in_longitude',
+            'checkout_address': 'checkin_address', 'out_mode': 'in_mode',
+        }.items():
+            if values.get(incoming):
+                check_in[stored] = values[incoming]
+        return Attendance.create(check_in)
+
     @http.route(["/face_attendance"], type="json", auth="user")
     def portal_check_user(self, **kw):
         can_manage_all = self._can_manage_all_attendances()
@@ -176,6 +206,8 @@ class PortalCalendar(http.Controller):
                 target_employee.with_company(target_employee.company_id).write(values)
 
         deleted_ids = []
+        attendance_ids = Attendance.browse()
+        attendance_ids_by_client_id = {}
         old_attendances = kw.get("update_attendance") or []
         for old_attendance in old_attendances:
             domain = [("id", "=", old_attendance.get("odoo_id"))]
@@ -203,11 +235,16 @@ class PortalCalendar(http.Controller):
                 if field_name in old_attendance
             }
             if values:
-                attendance.with_company(attendance.employee_id.company_id).write(values)
+                attendance = attendance.with_company(attendance.employee_id.company_id)
+                if attendance.employee_id.company_id.manual_checkout_required:
+                    Attendance._lock_punch_employee(attendance.employee_id)
+                rolled_over = self._rollover_mobile_checkout(attendance, values)
+                if rolled_over:
+                    attendance_ids |= rolled_over
+                else:
+                    attendance.write(values)
 
         new_attendances = kw.get("create_attendance") or []
-        attendance_ids = Attendance.browse()
-        attendance_ids_by_client_id = {}
         for attendance_data in new_attendances:
             client_id = attendance_data.get("attendance_client_id")
 
@@ -220,6 +257,9 @@ class PortalCalendar(http.Controller):
 
             values = self._prepare_attendance_values(attendance_data, target_employee.id)
             attendance_env = Attendance.with_company(target_employee.company_id)
+            manual = target_employee.company_id.manual_checkout_required
+            if manual:
+                attendance_env._lock_punch_employee(target_employee)
             existing = attendance_env.browse()
             matched_by_client_id = False
             if client_id:
@@ -237,14 +277,33 @@ class PortalCalendar(http.Controller):
                     [
                         ("employee_id", "=", target_employee.id),
                         ("check_out", "=", False),
+                        ("missing_checkout", "=", False),
                     ],
                     order="check_in desc",
                     limit=1,
                 )
 
+            if existing and manual and values.get('check_in'):
+                at = fields.Datetime.to_datetime(values['check_in'])
+                if existing._is_new_attendance_day(at):
+                    if matched_by_client_id:
+                        replay = attendance_env.search([
+                            ('employee_id', '=', target_employee.id), ('check_in', '=', at),
+                        ], limit=1)
+                        if replay:
+                            attendance_ids |= replay
+                            attendance_ids_by_client_id[client_id] = replay.id
+                            continue
+                        values.pop('attendance_client_id', None)
+                    existing._mark_missing_checkout()
+                    existing = attendance_env.browse()
+
             if existing:
                 update_values = values if matched_by_client_id else self._prepare_open_attendance_update_values(attendance_data)
-                if update_values:
+                rolled_over = self._rollover_mobile_checkout(existing, update_values)
+                if rolled_over:
+                    existing = rolled_over
+                elif update_values and not existing.missing_checkout:
                     existing.write(update_values)
                 attendance_ids |= existing
                 if client_id:
@@ -445,11 +504,10 @@ class PortalCalendar(http.Controller):
         if not employee:
             return {"status": "error", "message": "Employee not found", "points": [], "is_checked_in": False}
 
-        # Check attendance state (active open attendance where check_out is False)
-        open_attendance = request.env['hr.attendance'].sudo().search([
-            ('employee_id', '=', employee.id),
-            ('check_out', '=', False)
-        ], limit=1, order='check_in desc')
+        now = fields.Datetime.now()
+        open_attendance = request.env['hr.attendance'].sudo()._open_attendance_at(employee, now)
+        if open_attendance and open_attendance._is_new_attendance_day(now):
+            open_attendance = open_attendance.browse()
 
         is_checked_in = bool(open_attendance)
         points = []

@@ -75,6 +75,10 @@ previous date also gets highlighted once it has been open for at least 24
 hours. To verify the highlight clears, open the flagged date, enter the
 missing checkout, and verify the employee card after saving.
 
+For databases upgraded from the Missing Checkout branch, include Face Attendance
+**18.0.0.6** and Attendance OT/Fine **18.0.3.47.0** in the same upgrade.
+[Upgrade instructions](../face_attendance_custom/README.md#upgrade-from-the-missing-checkout-branch)
+
 ## HRMS Punch Logs profile thumbnails — 18.0.1.125.0
 
 The employee column in **HRMS → Attendance → Punch Logs** uses the employee

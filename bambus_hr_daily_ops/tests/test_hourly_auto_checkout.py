@@ -64,6 +64,14 @@ class TestHourlyAutoCheckout(TransactionCase):
             ('employee_id', '=', employee.id)], order='id desc', limit=1)
         self.assertEqual(latest.event_source, 'manual')
 
+    def test_manual_checkout_policy_skips_overdue_hourly_punch(self):
+        self.env.company.manual_checkout_required = True
+        employee, _ = self.person()
+        punch = self.punch(employee, datetime(2026, 11, 12, 9))
+        self.assertEqual(punch._hourly_auto_checkout_deadline(), datetime(2026, 11, 12, 17))
+        self.run_at(datetime(2026, 11, 12, 18))
+        self.assertFalse(punch.check_out)
+
     def test_fixed_time_uses_next_local_cutoff(self):
         self.template.write({'hourly_auto_checkout_basis': 'time', 'hourly_auto_checkout_time': 20})
         employee, _ = self.person(tz='Asia/Calcutta')

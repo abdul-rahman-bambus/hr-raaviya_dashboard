@@ -2,6 +2,25 @@
 
 This module adds face-attendance data, attendance routes and employee live maps.
 
+## Upgrade from the Missing Checkout branch
+
+Face Attendance **18.0.0.6** includes the `hr.attendance.missing_checkout`
+field used by the attendance form and search views. An older checkout-branch
+database can retain these views when moved to a release without the field.
+Odoo then fails view validation before it can process attendance requests,
+including **Withhold Paid Day**.
+
+Deploy the matching add-ons and upgrade them in one maintenance run:
+
+```sh
+odoo-bin -c <config> -d <database> --stop-after-init \
+  -u face_attendance_custom,bambus_hr_attendance_ot_fine,bambus_hr_daily_ops,attendance_custom_report
+```
+
+This keeps previous checkout flags and the company setting for manual correction.
+After restarting Odoo, check the attendance form and confirm a paid-day
+withholding on a test employee.
+
 ## Missing map assets fix — 18.0.0.2
 
 The backend manifest introduced in commit 51eed1f referenced local Leaflet and
