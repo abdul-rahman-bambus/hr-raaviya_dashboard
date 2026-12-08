@@ -73,7 +73,7 @@
                     </tr>
                 </table>
 
-                <t t-if="attendance_rows or summary['absence_days']">
+                <t t-if="attendance_rows or summary['absence_days'] or summary['other_days']">
                     <h3>Attendance and leave</h3>
                     <table class="slip-lines o_ignore_layout_styling">
                         <thead>
@@ -93,6 +93,13 @@
                                 <td>Absent days</td>
                                 <td class="slip-right">
                                     <span t-out="summary['absence_days']" t-options="{'widget': 'float', 'precision': 2}"/>
+                                </td>
+                                <td class="slip-right">—</td>
+                            </tr>
+                            <tr t-if="summary['other_days']">
+                                <td>Other days without day credit</td>
+                                <td class="slip-right">
+                                    <span t-out="summary['other_days']" t-options="{'widget': 'float', 'precision': 2}"/>
                                 </td>
                                 <td class="slip-right">—</td>
                             </tr>

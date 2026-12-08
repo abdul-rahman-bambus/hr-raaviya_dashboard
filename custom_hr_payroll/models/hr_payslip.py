@@ -173,12 +173,26 @@ class HrPayslip(models.Model):
                 deduction_sign = 1
         deduction_total = deduction_sign * raw_deductions if raw_deductions else 0.0
         paid_leave, unpaid_leave = self._payslip_leave_codes()
+        payable_days = self._get_saved_payable_days((paid_leave, unpaid_leave))
+        absence_days = self._get_printed_absence_days()
+        other_days = 0.0
+        if contract.wage_type == 'monthly' and payable_days is not None:
+            calendar = contract.resource_calendar_id or self.employee_id.resource_calendar_id
+            today = fields.Date.context_today(self.with_context(tz=calendar.tz or 'UTC'))
+            first = max(self.date_from, contract.date_start or self.date_from)
+            last = min(self.date_to, contract.date_end or self.date_to)
+            if first <= last < today:
+                unpaid_leave_days = sum(row.number_of_days for row in self.worked_days_line_ids
+                                        if row.code in unpaid_leave - paid_leave)
+                period_days = (last - first).days + 1
+                other_days = max(0.0, round(period_days - payable_days - unpaid_leave_days - absence_days, 2))
         return {
             'basis': basis,
-            'payable_days': self._get_saved_payable_days((paid_leave, unpaid_leave)),
+            'payable_days': payable_days,
             'paid_leave_codes': paid_leave - unpaid_leave,
             'unpaid_leave_codes': unpaid_leave - paid_leave,
-            'absence_days': self._get_printed_absence_days(),
+            'absence_days': absence_days,
+            'other_days': other_days,
             'hourly': contract.wage_type == 'hourly',
             'earnings': earnings,
             'deductions': [(name, deduction_sign * amount) for name, amount in deductions],

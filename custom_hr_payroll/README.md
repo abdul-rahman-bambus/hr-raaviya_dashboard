@@ -8,7 +8,7 @@ remains available. See [the coordinated warning-cleanup upgrade](../bambus_hr_da
 
 ## Employee payslip PDF
 
-Upgrade **custom_hr_payroll to 18.0.4.21.0** and open an existing payslip.
+Upgrade **custom_hr_payroll to 18.0.4.22.0** and open an existing payslip.
 Choose **Print → Payslip Details** to see the employee, period, current
 contract rate, saved payable days or hours, earnings, deductions, and net
 payable. The rate describes the current contract. The printed amounts come
@@ -21,7 +21,10 @@ payroll codes. The absent-day row reads current attendance for past scheduled
 dates within the contract and payslip period. It excludes weekly offs, public
 holidays, approved leave time, and dates with punches unless HR marked the date
 Absent. The absence row is informational and changes no payable days or salary
-lines.
+lines. For a completed Monthly pay period, **Other days without day credit**
+shows days in the contract period left after payable days, saved unpaid leave
+and scheduled absences. This can include a weekly off or public holiday for
+which no day credit was saved. The row is informational.
 
 ## Bulk confirmation of reviewed payslips
 
