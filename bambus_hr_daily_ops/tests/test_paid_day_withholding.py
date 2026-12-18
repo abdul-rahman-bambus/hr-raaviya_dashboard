@@ -55,7 +55,7 @@ class TestPaidDayWithholding(TransactionCase):
 
     def test_unworked_days_withhold_restore_payroll_report_and_audit(self):
         slip = self.slip()
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 2 * 12000 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 2 * 12000 / 30)
         for day, kind in [('2026-10-18', 'weekly_off'), ('2026-10-19', 'public_holiday')]:
             self.assertEqual(self.row(day)['status'], 'paid_' + kind)
             self.decide(day, kind)
@@ -79,7 +79,7 @@ class TestPaidDayWithholding(TransactionCase):
             self.assertEqual((totals['paid_weekly_off_days'], totals['paid_public_holiday_days']), (0, 0))
         self.decide(action='restore', reason='Credit reinstated')
         self.assertEqual(self.row('2026-10-18')['status'], 'paid_weekly_off')
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 12000 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 12000 / 30)
         decisions = self.employee._get_paid_day_decision('2026-10-18', 'weekly_off')
         self.assertEqual(decisions.actor_id, self.officer)
         history = self.env['bambus.attendance.paid.day.decision'].search([
@@ -115,7 +115,7 @@ class TestPaidDayWithholding(TransactionCase):
         self.assertTrue(row['paid_day_withheld'])
         self.assertEqual(attendance.worked_hours, 8)
         slip.action_compute_sheet()
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 12000 / 31)  # Monday only
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 12000 / 30)  # Monday only
         self.assertEqual((slip.total_overtime_amount, slip.total_fine_amount), (250, 10))
         self.assertEqual((line.overtime_amount, line.fine_amount), (250, 10))
         self.assertEqual(slip.weekend_worked, 1)
@@ -129,7 +129,7 @@ class TestPaidDayWithholding(TransactionCase):
         self.assertTrue(self.employee._is_paid_day_withheld('2026-10-18', 'weekly_off'))
         self.decide(action='restore')
         slip.action_compute_sheet()
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 2 * 12000 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 2 * 12000 / 30)
         self.assertEqual(slip.withheld_weekly_off_worked_days, 0)
         self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_days')), 2)
 
@@ -171,7 +171,7 @@ class TestPaidDayWithholding(TransactionCase):
         self.assertEqual((card['status'], card['worked_hours'], card['paid_day_kind']), ('absent', 2, 'regular'))
         slip.action_compute_sheet()
         self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot), (3, 2))
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 3 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 3 / 30)
         self.assert_attendance_export(slip, day, worked_hours=2, withheld=False)
 
         self.decide(day, 'regular', reason='')
@@ -180,7 +180,7 @@ class TestPaidDayWithholding(TransactionCase):
             self.decide(day, 'regular')
         slip.action_compute_sheet()
         self.assertEqual((slip._get_saved_payable_days(), slip.total_worked_hours_excl_ot), (2, 0))
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 2 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 * 2 / 30)
         self.assert_attendance_export(slip, day, worked_hours=2, withheld=True)
         self.assertEqual((slip.paid_weekly_off_days, slip.paid_public_holiday_days), (1, 1))
         self.assertEqual((punch.check_in, punch.check_out, punch.worked_hours), before)
@@ -362,7 +362,7 @@ class TestPaidDayWithholding(TransactionCase):
         slip.struct_id = structure
         slip.action_compute_sheet()
         basic = slip.line_ids.filtered(lambda line: line.code == 'BASIC')
-        self.assertAlmostEqual(basic.total, 2 * 12000 / 31, places=2)
+        self.assertAlmostEqual(basic.total, 2 * 12000 / 30, places=2)
         saved = [(line.id, line.total) for line in slip.line_ids]
         slip.state = 'done'
         self.decide()

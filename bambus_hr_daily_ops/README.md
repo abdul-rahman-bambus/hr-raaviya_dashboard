@@ -397,7 +397,7 @@ respecting date/week restrictions. On a date without sessions (e.g. Sunday), it
 uses calendar hours per day, falling back to 8 when unavailable. Fixed Hours must
 be greater than zero and at most 24. It affects Monthly/Daily per-minute fines
 and salary-multiplier fine/OT/holiday review rates, including 1x, 1.5x and 2x.
-Monthly daily salary still uses calendar days in the attendance month. Hourly
+Monthly salary-derived adjustment rates use calendar days in the attendance month. Hourly
 contracts retain their explicit hourly rate. Fixed amounts and fixed per-hour
 rates, raw punches, full/half-day classification, breaks and OT windows remain
 unchanged. Schedule-based salary OT now uses the date's hours rather than a
@@ -516,34 +516,15 @@ leave request or leave balance is created by these paid-day booleans.
 
 ### Calendar-month salary basis
 
-Use Monthly wage / calendar days in the local attendance date's month:
+Monthly salary-derived fines and overtime use the calendar length for the local
+attendance date. Prorated basic pay uses a 30-day divisor. For a monthly salary
+of 12,000, a 15-day paid portion earns 6,000 and a fully paid month earns 12,000.
+Evaluate each month's paid coverage independently when a payslip spans months.
+Paid weekly-off and holiday credits follow the monthly basic-pay basis.
 
-| Month length | Daily rate on a 12,000 Monthly contract | Full eligible month normal pay |
-| --- | --- | --- |
-| 28 | 428.571429 | 12,000 |
-| 29 | 413.793103 | 12,000 |
-| 30 | 400 | 12,000 |
-| 31 | 387.096774 | 12,000 |
-
-Keep the rate unrounded during regular-pay aggregation; monetary adjustment
-amounts use the existing currency precision. The divisor is not the number of
-working days, employment days or days selected in a payslip. A 15-day eligible
-period in leap-year February is 12,000 × 15 / 29. A payslip covering 30 January
-through 2 February 2024 is 2 × 12,000 / 31 + 2 × 12,000 / 29.
-
-Each normal paid-day credit, detected per-minute fine and salary-derived HR
-review uses the shared contract helper. Monthly base eligibility, unpaid/paid
-leave, weekly-off/holiday policy and work fractions still apply; a full salary
-requires all dates to be eligible for normal pay. The change does not create pay
-for missing regular attendance or extend contract dates. Daily/Hourly contracts,
-fixed rates and salary-slab thresholds are unchanged.
-
-Restart Odoo and upgrade `custom_hr_payroll` to `18.0.4.11.0`,
-`bambus_hr_attendance_ot_fine` to `18.0.3.26.0`, and `bambus_hr_daily_ops` to
-`18.0.1.81.0`. Recompute draft payslips and review new proposals. Previously
-approved extra pay/fines remain saved snapshots; they are not silently repriced.
-Finalized salary lines are not rewritten automatically.
-
+Upgrade `bambus_hr_attendance_ot_fine` to **18.0.3.49.0**, then recompute affected
+draft payslips and generate fresh exports. Paid-day eligibility and approved
+financial adjustments retain their existing treatment.
 
 ### Paid-day dashboard labels
 

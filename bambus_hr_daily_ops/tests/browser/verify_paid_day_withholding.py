@@ -115,7 +115,7 @@ def main():
             decision('Withhold Paid Day', 'Sunday HR exception', 'Unpaid Weekly Off')
             totals = rpc('hr.payslip', 'read', [[slip], ['paid_weekly_off_days', 'total_regular_pay_amount']])[0]
             assert totals['paid_weekly_off_days'] == 0, totals
-            assert abs(totals['total_regular_pay_amount'] - 12000 / 31) < 0.01, totals
+            assert abs(totals['total_regular_pay_amount'] - 12000 / 30) < 0.01, totals
             check('2026-10-18', 'Unpaid Weekly Off')
             employee_row().get_by_role('button', name='Logs', exact=False).click()
             page.get_by_text('Sunday HR exception', exact=True).wait_for()

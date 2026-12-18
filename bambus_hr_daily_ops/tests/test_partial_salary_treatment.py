@@ -74,13 +74,13 @@ class TestPartialSalaryTreatment(TransactionCase):
         detail = slip.attendance_deduction_detail_ids
         self.assertEqual((detail.hours, detail.amount, detail.rate_unit), (6, 643.64, 'per minute'))
 
-    def test_monthly_uses_calendar_month_day_rate_without_half_day_cut(self):
+    def test_monthly_uses_fixed_proration_rate_without_half_day_cut(self):
         employee, contract, line = self.person('monthly')
         self.wizard(line).action_save()
         slip = self.slip(employee, contract)
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 30)
         self.assertEqual(slip.total_fine_amount, 187.68)
-        self.assertEqual(self.net(slip), 70.38)
+        self.assertEqual(self.net(slip), 78.99)
         self.assertEqual(slip.total_working_days, 1)
 
     def test_dashboard_exposes_whole_day_fine_and_saved_review(self):
@@ -382,7 +382,7 @@ class TestPartialSalaryTreatment(TransactionCase):
         employee, contract, line = self.person('monthly', spans=[])
         slip = self.slip(employee, contract)
         self.assertEqual(slip.paid_weekly_off_days, 1)
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 30)
         self.template.monthly_paid_weekly_off = False
         slip.action_compute_sheet()
         self.assertEqual(slip.total_regular_pay_amount, 0)
@@ -392,7 +392,7 @@ class TestPartialSalaryTreatment(TransactionCase):
         self.template.monthly_paid_public_holiday = True
         slip.action_compute_sheet()
         self.assertEqual(slip.paid_public_holiday_days, 1)
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 31)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 30)
         self.assertEqual(slip.total_fine_amount, 0)
 
     def test_old_session_approval_is_not_duplicated_when_switching_mode(self):
@@ -480,12 +480,12 @@ class TestPartialSalaryTreatment(TransactionCase):
         slip = self.slip(employee, contract, '2026-10-01', '2026-10-31')
         self.assertEqual((slip.total_working_days, slip.paid_weekly_off_days, slip.paid_public_holiday_days), (6, 3, 2),
             str(slip._get_public_holiday_dates(contract, slip.date_from, slip.date_to, self.calendar.tz)))
-        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 31 * 11)
+        self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 30 * 11)
         self.assertEqual((slip.weekend_worked, slip.withheld_weekly_off_worked_days), (1.5, 1))
         self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_days')), 11)
         self.assertEqual(slip.total_overtime_amount, 773.75)
         self.assertAlmostEqual(slip.total_fine_amount, 294.55, places=2)
-        self.assertEqual(self.net(slip), 3317.91)
+        self.assertEqual(self.net(slip), 3412.53)
         self.assertEqual(sum(reviews.mapped('overtime_amount')), 773.75)
         if 'report.hr_payslip_excel_report.payroll_review' in self.env:
             wizard = self.env['payslip.excel.wizard'].create({'report_type': 'summary',
@@ -496,8 +496,8 @@ class TestPartialSalaryTreatment(TransactionCase):
                 wizard.report_type = report_type
                 row = report._data(wizard)['register'][0]
                 self.assertEqual((row['payable_days'], row['basic'], row['overtime'], row['fine'], row['net']),
-                                 (11, 2838.71, 773.75, 294.55, 3317.91))
-                self.assertAlmostEqual(row['worked_hours'], 41.5 - 34 / 3600)
+                                 (11, 2933.33, 773.75, 294.55, 3412.53))
+                self.assertAlmostEqual(row['worked_hours'], 25)
                 self.assertEqual(row['weekly_off_worked'], 1.5)
                 self.assertTrue(wizard._generate_xlsx().startswith(b'PK'))
         saved_days = [(row.id, row.number_of_days, row.number_of_hours) for row in slip.worked_days_line_ids]

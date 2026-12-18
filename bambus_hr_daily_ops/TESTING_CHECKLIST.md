@@ -1,5 +1,12 @@
 # Attendance Automation Test Checklist
 
+## Monthly basic pay on a 30-day basis
+
+114 of 115 targeted Odoo tests passed. The Daily public-holiday expectation
+also failed on the unmodified baseline. The tests covered the December payroll
+example of 11.5 payable days on an 18,000 salary, partial February and cross-month
+periods, full 28–31-day months, paid-day withholding, and saved OT and fine rates.
+
 ## Weekly-off payroll hours
 
 181 of 182 targeted Odoo tests passed. The Daily public-holiday expectation

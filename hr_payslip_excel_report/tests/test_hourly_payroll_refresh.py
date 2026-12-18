@@ -253,7 +253,7 @@ class TestHourlyPayrollRefresh(TransactionCase):
         self.env['resource.calendar.leaves'].create({'name': 'Manual scenario public holiday',
             'calendar_id': self.calendar.id, 'date_from': '2026-10-25 18:30:00',
             'date_to': '2026-10-26 18:29:59'})
-        for basis, baseline, corrected in [('monthly', 5500, 6000), ('daily', 3500, 4000), ('hourly', 2800, 3200)]:
+        for basis, baseline, corrected in [('monthly', 5683.33, 6200), ('daily', 3500, 4000), ('hourly', 2800, 3200)]:
             with self.subTest(wage_type=basis):
                 employee, contract = self.employee(basis)
                 contract.write({'wage': 31000, 'daily_wage': 1000, 'hourly_rate': 100,
@@ -284,9 +284,9 @@ class TestHourlyPayrollRefresh(TransactionCase):
                 self.assertEqual(self.net(slip), baseline)
                 self.template.monthly_paid_public_holiday = False
                 slip.action_compute_sheet()
-                self.assertEqual(self.net(slip), baseline - (1000 if basis == 'monthly' else 0))
+                self.assertEqual(self.net(slip), baseline - (1033.33 if basis == 'monthly' else 0))
                 self.template.monthly_paid_public_holiday = True
                 self.template.monthly_paid_weekly_off = False
                 slip.action_compute_sheet()
-                self.assertEqual(self.net(slip), baseline - (1000 if basis == 'monthly' else 0))
+                self.assertEqual(self.net(slip), baseline - (1033.33 if basis == 'monthly' else 0))
                 self.template.monthly_paid_weekly_off = True

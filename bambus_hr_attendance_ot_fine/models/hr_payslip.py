@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 from odoo import models, fields, api
+from calendar import monthrange
 from datetime import datetime, timedelta, time
 import pytz
-from collections import defaultdict
+from collections import Counter, defaultdict
 import logging
 
 
@@ -392,6 +393,7 @@ class HrPayslip(models.Model):
             late_by_month = defaultdict(int)
             legacy_late_by_month = defaultdict(int)
             template_late_minutes = 0
+            monthly_credits = defaultdict(Counter)
 
             for i in range(total_days):
                 d = slip.date_from + timedelta(days=i)
@@ -510,7 +512,8 @@ class HrPayslip(models.Model):
                 if (contract and contract.wage_type in ('daily', 'monthly')
                         and (not contract.date_start or d >= contract.date_start)
                         and (not contract.date_end or d <= contract.date_end)):
-                    day_rate = contract.daily_wage if contract.wage_type == 'daily' else contract._get_monthly_daily_rate(d)
+                    pay_days = 0.0
+                    credit = None
                     hours_per_day = contract.resource_calendar_id.hours_per_day or 8.0
                     withheld = ((is_weekend and contract.wage_type == 'monthly'
                                  and emp._is_paid_day_withheld(d, 'weekly_off'))
@@ -525,15 +528,15 @@ class HrPayslip(models.Model):
                     elif is_weekend and emp._is_paid_attendance_weekly_off(d, contract):
                         slip.paid_weekly_off_days += 1
                         slip.paid_weekly_off_worked_days += day_fraction
-                        slip.paid_weekly_off_amount += day_rate
-                        slip.total_regular_pay_amount += day_rate
+                        pay_days = 1.0
+                        credit = 'weekly_off'
                     elif is_holiday and emp._is_paid_attendance_public_holiday(d, contract):
                         slip.paid_public_holiday_days += 1
                         slip.paid_public_holiday_worked_days += day_fraction
-                        slip.paid_public_holiday_amount += day_rate
-                        slip.total_regular_pay_amount += day_rate
+                        pay_days = 1.0
+                        credit = 'public_holiday'
                     elif is_weekend or is_holiday:
-                        slip.total_regular_pay_amount += worked * day_rate / hours_per_day
+                        pay_days = worked / hours_per_day
                     else:
                         paid_fraction = 0.0
                         for leave in paid_leaves.filtered(lambda leave: leave.request_date_from <= d <= leave.request_date_to):
@@ -541,7 +544,18 @@ class HrPayslip(models.Model):
                                 paid_fraction += min(1.0, max(0.0, leave.request_hour_to - leave.request_hour_from) / (scheduled_today or hours_per_day))
                             else:
                                 paid_fraction += 0.5 if leave.request_unit_half else 1.0
-                        slip.total_regular_pay_amount += min(1.0, day_fraction + paid_fraction) * day_rate
+                        pay_days = min(1.0, day_fraction + paid_fraction)
+
+                    if contract.wage_type == 'monthly':
+                        credits = monthly_credits[(d.year, d.month)]
+                        credits['pay_days'] += pay_days
+                        credits['full_days'] += pay_days >= 1.0
+                        if credit:
+                            credits[credit] += pay_days
+                    else:
+                        slip.total_regular_pay_amount += pay_days * contract.daily_wage
+                        if credit == 'public_holiday':
+                            slip.paid_public_holiday_amount += pay_days * contract.daily_wage
 
                 late_by_month[(d.year, d.month)] += late_mins
                 if automation:
@@ -579,6 +593,17 @@ class HrPayslip(models.Model):
 
             if contract.wage_type == 'hourly':
                 slip.total_regular_pay_amount = slip.total_worker_hours * contract.hourly_rate
+
+            for (year, month), credits in monthly_credits.items():
+                calendar_days = monthrange(year, month)[1]
+                fully_paid = credits['full_days'] == calendar_days
+                # Keep a fully paid month at the contract wage. A partial
+                # month is prorated on the fixed 30-day payroll basis.
+                divisor = calendar_days if fully_paid else 30
+                daily_basic = contract.wage / divisor
+                slip.total_regular_pay_amount += contract.wage if fully_paid else credits['pay_days'] * daily_basic
+                slip.paid_weekly_off_amount += credits['weekly_off'] * daily_basic
+                slip.paid_public_holiday_amount += credits['public_holiday'] * daily_basic
 
             total_late_raw = sum(late_by_month.values())
 

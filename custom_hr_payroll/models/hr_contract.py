@@ -58,7 +58,7 @@ class HrContract(models.Model):
     )
 
     def _get_monthly_daily_rate(self, day):
-        """Monthly salary per calendar day in the attendance date's month.
+        """Salary-derived attendance adjustment rate for the work date's month.
 
         Keep the month length independent of the payslip range, work schedule,
         contract start/end dates and today's date. Callers pass the local work
