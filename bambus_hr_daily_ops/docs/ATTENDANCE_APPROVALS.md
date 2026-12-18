@@ -105,7 +105,7 @@ respecting date/week restrictions. On a date without sessions (e.g. Sunday), it
 uses calendar hours per day, falling back to 8 when unavailable. Fixed Hours must
 be greater than zero and at most 24. It affects Monthly/Daily per-minute fines
 and salary-multiplier fine/OT/holiday review rates, including 1x, 1.5x and 2x.
-Monthly daily salary still uses calendar days in the attendance month. Hourly
+Monthly salary-derived adjustment rates use a 30-day divisor. Hourly
 contracts retain their explicit hourly rate. Fixed amounts and fixed per-hour
 rates, raw punches, full/half-day classification, breaks and OT windows remain
 unchanged. Schedule-based salary OT now uses the date's hours rather than a
@@ -181,8 +181,8 @@ client assets for this control.
   and no leave balance is consumed. Daily/Hourly employees receive no automatic
   paid-off credit. Public-holiday classification wins on overlapping dates, so
   a date receives at most one normal day credit, within contract dates.
-- Monthly day pay uses wage / calendar days in the local attendance date's month
-  (28/29/30/31); Daily pay uses daily_wage. A paid Monthly
+- Prorated Monthly basic pay uses wage divided by 30. Fully paid months earn
+  the contracted monthly wage. Daily pay uses daily_wage. A paid Monthly
   special day retains its whole normal credit even when only part of the day
   is worked. Approved OT/holiday work is additional pay under its own policy.
   Without the paid-off policy, special-day normal pay retains the existing
@@ -277,19 +277,14 @@ other earnings/deductions. Check the payroll review and attendance Monthly
 Summary exports against the payslip. Disable each paid-off switch to verify
 no-punch credits disappear while approved extra earnings stay separate.
 
-### Calendar-month rates (20 October 2026)
+### Monthly basic and salary-derived adjustment rates
 
-Normal pay and monthly salary-derived OT/fine review rates use the calendar days
-in each attendance date's month. Daily rate is not rounded before regular-pay
-aggregation; final adjustment amounts retain currency rounding. February leap
-years are included. The payslip period and employment range never replace the
-full calendar-month divisor. For periods crossing months, each date uses its own
-month. Existing Daily/Hourly contract and fixed-amount rules remain unchanged.
+Monthly salary-derived OT, fines and prorated monthly basic use wage divided
+by 30. Apply paid-day fractions and salary-rate conversions before rounding. A fully paid calendar month earns the full monthly wage.
 
-Approved attendance amounts remain authoritative snapshots. Compute Sheet
-refreshes draft normal pay with the new divisor but keeps approved OT/fine
-amounts; reapproval is an explicit HR action. Finalized salary lines are not
-automatically rewritten by the upgrade. Reports retain the same precedence.
+Compute Sheet refreshes draft regular pay using the basic-pay divisor. Approved
+OT and fines retain their saved amounts, and finalized salary lines retain
+their stored values.
 
 ### Paid-day dashboard labels
 
@@ -345,8 +340,8 @@ Paid-day counters and normal-pay statistics reflect the decision; attendance
 reports use the same eligibility helpers and payroll exports use payslip totals.
 Run **Compute Sheet** on draft payslips to refresh generated credit rows and
 salary lines. Already finalized salary lines are not automatically rewritten.
-For example, on a 12,000 Monthly contract in October, withholding one otherwise
-paid date removes 12,000 / 31 (about 387.10) from normal pay; separately approved
+For example, on a prorated 12,000 Monthly payslip, removing one eligible paid
+day reduces normal pay by 400. Separately approved
 extra pay and fines retain their saved amounts.
 
 Restart Odoo, upgrade `bambus_hr_attendance_ot_fine` to `18.0.3.27.0` and

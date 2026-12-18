@@ -73,14 +73,12 @@ Read the root README and the affected module documentation before changing behav
 - Compute Sheet refreshes generated worked-day rows for draft/verification
   payslips, preserves unrelated custom codes, and avoids double-counted paid days.
   Do not silently rewrite finalized salary lines.
-- Monthly daily salary uses `hr.contract._get_monthly_daily_rate(day)`: wage divided
-  by calendar days in the local attendance date's month (28/29/30/31). Payroll,
-  per-minute fine detection and salary-derived HR review rates share this helper.
-  Do not reintroduce a flat 30, use worked days as the denominator, or divide by a
-  partial payslip/employment range. Cross-month periods price each date separately.
-  Daily/Hourly wages and fixed rates keep their existing rules. Preserve saved
-  approvals and finalized salary lines; new proposals and draft normal pay use
-  the calendar-month basis. Client selected this rule on 20 October 2026.
+- Prorated Monthly basic pay uses wage divided by 30 for normal paid-day
+  equivalents. A fully paid calendar month earns the contracted monthly wage.
+  Evaluate coverage separately for each local month. Proration, per-minute fine
+  detection and salary-derived HR review rates share
+  `hr.contract._get_monthly_daily_rate(day)`. Daily/Hourly wages, fixed rates,
+  saved approvals and finalized salary lines retain their existing rules.
 
 - Salary Rate Conversion on the effective attendance template uses date-specific
   scheduled work hours by default, or explicitly configured fixed hours (0 < h <= 24).

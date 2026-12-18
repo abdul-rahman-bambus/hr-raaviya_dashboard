@@ -121,15 +121,15 @@ class TestIndependentAttendance(TransactionCase):
             with self.assertRaises(ValidationError), self.cr.savepoint():
                 self.template.salary_calculation_hours = invalid
 
-    def test_salary_hours_monthly_calendar_days_and_saved_decisions_unchanged(self):
+    def test_salary_hours_monthly_30_day_rate_and_saved_decisions_unchanged(self):
         employee, contract = self.person('monthly')
         self.template.write({'salary_hours_basis': 'fixed', 'salary_calculation_hours': 8})
-        for date, days in [('2026-10-22', 31), ('2026-11-02', 30), ('2027-02-02', 28)]:
+        for date in ('2026-10-22', '2026-11-02', '2027-02-02'):
             line = self.env['bambus.attendance.day.review'].create({
                 'employee_id': employee.id, 'date': date, 'company_id': self.env.company.id})
             daily, hourly = self.env['bambus.hr.overtime.wizard']._contract_rates(line)
-            self.assertAlmostEqual(daily, 8000 / days)
-            self.assertAlmostEqual(hourly, 8000 / days / 8)
+            self.assertAlmostEqual(daily, 8000 / 30)
+            self.assertAlmostEqual(hourly, 8000 / 30 / 8)
         daily_emp, daily_contract, am, pm, review = self.revision_case()
         slip = self.slip(daily_emp, daily_contract)
         saved_lines = sorted((item.id, item.total) for item in slip.line_ids)
@@ -357,7 +357,7 @@ class TestIndependentAttendance(TransactionCase):
         self.assertEqual(photo_log['image_url'], '/web/image/hr.attendance/%s/recognized_face_checkin' % punch.id)
 
     def test_manual_time_edits_drive_real_punches_payroll_and_both_exports(self):
-        for basis, expected in [('monthly', 129.03), ('daily', 442.5), ('hourly', 159)]:
+        for basis, expected in [('monthly', 133.33), ('daily', 442.5), ('hourly', 159)]:
             with self.subTest(basis=basis):
                 employee, contract = self.person(basis)
                 self.service.update_dashboard_attendance(employee.id, self.day, {

@@ -89,7 +89,7 @@ def main():
                 rpc('hr.payslip', 'action_compute_sheet', [[slip]])
                 before = read('hr.payslip', slip, ['total_regular_pay_amount', 'total_working_days'])
                 fraction = 1 if args.fine_only else .5
-                expected = 8000 / 31 * fraction if wage_type == 'monthly' else 885 * fraction if wage_type == 'daily' else actual_hours * 53
+                expected = 8000 / 30 * fraction if wage_type == 'monthly' else 885 * fraction if wage_type == 'daily' else actual_hours * 53
                 assert abs(before['total_regular_pay_amount'] - expected) < .01, before
                 if wage_type != 'hourly':
                     payload = rpc('bambus.attendance.dashboard', 'get_dashboard_review', [employee, '2026-10-26'])
@@ -138,13 +138,13 @@ def main():
             page.get_by_placeholder('Search Staff by Name, Department or Schedule').fill('Reviewed Browser')
             page.locator('.o_bae_employee').filter(has_text='Reviewed Browser hourly').wait_for()
             assert page.locator('input[type=date]').input_value() == '2026-10-26'
-            for index, expected in enumerate((8000 / 31, 885, actual_hours * 53)):
+            for index, expected in enumerate((8000 / 30, 885, actual_hours * 53)):
                 rpc('hr.payslip', 'action_compute_sheet', [[slips[index]]])
                 result = read('hr.payslip', slips[index], ['total_regular_pay_amount', 'total_fine_amount', 'total_working_days', 'attendance_deduction_detail_ids'])
                 assert abs(result['total_regular_pay_amount'] - expected) < .01, result
                 if args.fine_only:
                     totals = read('hr.payslip', slips[index], ['basic_pay', 'net_pay'])
-                    assert abs(totals['net_pay'] - (70.38, 241.36, 119.25)[index]) < .01, totals
+                    assert abs(totals['net_pay'] - (72.73, 241.36, 119.25)[index]) < .01, totals
                 if index < 2:
                     assert result['total_working_days'] == 1, result
                     detail = read('bambus.hr.payslip.attendance.detail', result['attendance_deduction_detail_ids'][0], ['rate', 'rate_unit', 'hours', 'amount'])
@@ -218,7 +218,7 @@ def main():
             assert page.get_by_placeholder('Search Staff by Name, Department or Schedule').input_value() == ''
             assert not errors, errors
             if args.fine_only:
-                print('PASS: fine-only template selector, full day pay before approval, six-hour Early Exit Fine, Monthly net 70.38, Daily net 241.36, Hourly net 119.25, approval navigation, saved rate units, both XLSX exports, explicit half-leave suggestion/Cancel and Daily Attendance button.')
+                print('PASS: fine-only template selector, full day pay before approval, six-hour Early Exit Fine, Monthly net 72.73, Daily net 241.36, Hourly net 119.25, approval navigation, saved rate units, both XLSX exports, explicit half-leave suggestion/Cancel and Daily Attendance button.')
             else:
                 print('PASS: installed policy, separate session decisions, broad Late/Fine final-approval navigation and Daily Attendance button, Monthly/Daily day pay, unchanged Hourly hours, rate units, both XLSX exports, explicit legacy reassessment/Cancel/audit, PM half-leave suggestion and Cancel.')
         finally:
