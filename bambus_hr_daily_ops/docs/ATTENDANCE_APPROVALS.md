@@ -1,5 +1,12 @@
 # Attendance approvals and weekly-off pay
 
+Eligible paid weekly offs contribute one normal paid day, including worked
+weekly offs. The payslip shows this credit with zero hours. Weekly-off punch
+hours stay out of regular payroll hours, and only HR-approved weekly-off hours
+appear in payroll overtime. Compute Sheet refreshes draft payslips and their
+printed attendance rows. Payslip Summary totals regular hours, approved
+overtime, and paid weekly-off days per employee and across the filtered rows.
+
 In Daily Ops **18.0.1.132.0**, grouped Punch Logs sum the approved overtime and
 fine hours and amounts from the last punch carrying each daily review.
 Pending and excluded decisions contribute zero.

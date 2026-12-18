@@ -1,10 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
+  <record id="view_hr_payslip_form_weekly_off_credit" model="ir.ui.view">
+    <field name="name">hr.payslip.form.weekly.off.credit</field>
+    <field name="model">hr.payslip</field>
+    <field name="inherit_id" ref="custom_hr_payroll.inherit_view_hr_payslip_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//page[@name='worked_details']//field[@name='weekend_worked']" position="after">
+        <field name="paid_weekly_off_days" string="Paid Weekly-off Days" readonly="1"/>
+      </xpath>
+      <xpath expr="//page[@name='worked_details']//field[@name='weekend_hours']" position="replace"/>
+      <xpath expr="//page[@name='worked_details']//field[@name='total_validated_overtime']" position="attributes">
+        <attribute name="string">Overtime Hours</attribute>
+      </xpath>
+    </field>
+  </record>
+
   <record id="view_hr_payslip_form_attendance_details" model="ir.ui.view">
     <field name="name">hr.payslip.form.attendance.earnings.deductions</field>
     <field name="model">hr.payslip</field>
     <field name="inherit_id" ref="hr_payroll_community.hr_payslip_view_form"/>
     <field name="arch" type="xml">
+      <xpath expr="//page[field[@name='worked_days_line_ids']]" position="attributes">
+        <attribute name="invisible">0</attribute>
+      </xpath>
       <xpath expr="//sheet/notebook" position="before">
         <field name="currency_id" invisible="1"/>
         <group name="payables" string="Payables" invisible="1">

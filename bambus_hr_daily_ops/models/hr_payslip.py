@@ -64,11 +64,8 @@ class HrPayslip(models.Model):
                 continue
 
             contract = payslip.contract_id
-            tzname = (
-                contract.resource_calendar_id.tz
-                if contract and contract.resource_calendar_id and contract.resource_calendar_id.tz
-                else self.env.user.tz or "UTC"
-            )
+            calendar = contract.resource_calendar_id or payslip.employee_id.resource_calendar_id
+            tzname = calendar.tz or self.env.user.tz or "UTC"
             timezone = pytz.timezone(tzname)
             start = timezone.localize(datetime.combine(payslip.date_from, time.min))
             end = timezone.localize(
@@ -88,6 +85,7 @@ class HrPayslip(models.Model):
 
             review_lines = sheet_line_model.search([
                 ("employee_id", "=", payslip.employee_id.id),
+                ("company_id", "=", payslip.company_id.id),
                 ("date", ">=", payslip.date_from),
                 ("date", "<=", payslip.date_to),
             ])
@@ -132,14 +130,15 @@ class HrPayslip(models.Model):
                 elif review and review.overtime_state == "submitted":
                     overtime_state = "pending"
 
-                if contract.wage_type == 'hourly':
+                is_public_holiday = day in public_holidays
+                is_weekly_off = not is_public_holiday and payslip.employee_id._is_attendance_weekly_off(day)
+                if contract.wage_type == 'hourly' or (is_weekly_off and overtime_state != "approved"):
                     overtime_hours = overtime_amount = 0.0
                 elif template and overtime_state != 'approved':
                     overtime_amount = 0.0
                     overtime_state = 'pending'
 
                 if overtime_hours > 0 or overtime_amount > 0:
-                    is_public_holiday = day in public_holidays
                     earning_type = (
                         "public_holiday" if is_public_holiday else "overtime"
                     )

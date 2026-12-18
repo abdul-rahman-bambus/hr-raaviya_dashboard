@@ -23,7 +23,7 @@ REGISTER = IDENTITY + [
     ('unpaid_leave', 'Unpaid Leave Days', 'number'), ('absent', 'Absent Working Days', 'number'),
     ('weekly_off', 'Weekly-Off Calendar Days', 'number'), ('weekly_off_worked', 'Weekly-Off Worked Days', 'number'),
     ('holidays', 'Public Holiday Days', 'number'), ('holiday_worked', 'Holiday Worked Days', 'number'),
-    ('worked_hours', 'Actual Worked Hours', 'duration'), ('payable_hours', 'Hourly Payable Hours (Payslip)', 'duration'),
+    ('worked_hours', 'Regular Worked Hours', 'duration'), ('payable_hours', 'Hourly Payable Hours (Payslip)', 'duration'),
     ('ot_hours', 'OT Hours (Payslip)', 'duration'), ('fine_hours', 'Fine Hours (Payslip)', 'duration'),
     ('basic', 'Basic / Hourly Earnings', 'money'), ('overtime', 'Overtime Pay', 'money'),
     ('holiday_pay', 'Holiday / Special-Day Pay', 'money'), ('allowances', 'Other Allowances', 'money'),
@@ -62,7 +62,7 @@ LEGACY = [('number', 'S.No', 'number'), ('name', 'Staff Name', 'text'),
           ('weekly_off_leave', 'Paid Weekly-off Days', 'number'), ('absent', 'Absent Days', 'number'),
           ('holidays', 'Public Holiday Days', 'number'), ('holiday_worked', 'Public Holiday Worked Days', 'number'),
           ('weekly_off_worked', 'Week-off Worked Days', 'number'),
-          ('worked_hours', 'Total Work Hours', 'number'), ('ot_hours', 'Overtime Hours', 'number'),
+          ('worked_hours', 'Regular Worked Hours', 'number'), ('ot_hours', 'Overtime Hours', 'number'),
           ('fine_hours', 'Fine Hours', 'number'), ('basic', 'Basic', 'money'),
           ('overtime', 'OT Allowance Amount', 'money'), ('public_holiday_pay', 'Public Holiday Pay', 'money'),
           ('earnings', 'Total Earnings', 'money'), ('allowances', 'Other Allowances', 'money'),
@@ -253,7 +253,10 @@ class PayrollReviewReport(models.AbstractModel):
             hidden = key not in essential and bool(rows) and all(row.get(key) == 0 for row in rows)
             width = 8 if key == 'number' else 28 if key == 'name' else 16 if kind != 'money' else 21
             sheet.set_column(column, column, width, None, {'hidden': hidden})
-            if 'hours' in key:
+            if key == 'worked_hours':
+                sheet.write_comment(5, column, 'Decimal hours. Monthly/Daily regular hours exclude weekly-off work, '
+                                    'public-holiday work and payroll overtime. Hourly rows show actual punch hours.')
+            elif 'hours' in key:
                 sheet.write_comment(5, column, 'Hours are decimal hours: 0.5 means 30 minutes. Blank means unavailable.')
             elif any(row.get(key) is None for row in rows):
                 sheet.write_comment(5, column, 'Blank means unavailable, not zero. Check Payroll Review.')
@@ -423,7 +426,14 @@ class PayrollReviewReport(models.AbstractModel):
             counts['weekly_off_worked'] += fraction if info['is_weekend'] else 0
             counts['holidays'] += info['is_holiday']
             counts['holiday_worked'] += fraction if info['is_holiday'] else 0
-            counts['worked_hours'] += info['worked']
+            if slip.contract_id.wage_type == 'hourly':
+                counts['worked_hours'] += info['worked']
+            elif not (info['is_weekend'] or info['is_holiday'] or info['regular_pay_withheld']):
+                # The attendance detail includes proposals. Regular payroll
+                # hours deduct only overtime that payroll accepts.
+                overtime = info['ot'] if not info['uses_template'] or (
+                    review and review.overtime_state == 'approved') else 0.0
+                counts['worked_hours'] += max(0.0, info['worked'] - overtime)
             counts['regularized_hours'] = counts.get('regularized_hours', 0) + info['regularized_hours']
             last = self.env['report.attendance_custom_report.attendance_xlsx']._last_attendance(attendance)
             snapshot = slip.attendance_detail_ids.filtered(lambda detail: detail.date == day)

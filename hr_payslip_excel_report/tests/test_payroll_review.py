@@ -331,7 +331,7 @@ class TestPayrollReview(TransactionCase):
         data = self.report._data(self.wizard(report_type='summary'))
         row = self.report._employee_summary_rows(data['register'])[0]
         self.assertEqual((row['holidays'], row['holiday_worked'], row['weekly_off_leave']), (1, 1, 0))
-        self.assertEqual(row['worked_hours'], 8)
+        self.assertEqual(row['worked_hours'], 0)
         self.assertEqual(row['public_holiday_pay'], 200)
         self.assertEqual(row['net'], 8700)
 
@@ -354,14 +354,52 @@ class TestPayrollReview(TransactionCase):
             self.assertEqual(self.report._employee_summary_rows(data['register'])[0]['paid_holiday_days'], int(enabled))
 
     def test_worked_paid_weekly_off_report_keeps_credit_distinct_from_work(self):
-        slip = self.slip(date_from='2026-09-06', date_to='2026-09-06')
-        self.env['hr.attendance'].create({'employee_id': self.employee.id,
-            'check_in': datetime(2026, 9, 6, 3, 30), 'check_out': datetime(2026, 9, 6, 7, 30)})
+        self.template.overtime_enabled = True
+        slip = self.slip(date_from='2026-09-06', date_to='2026-09-07')
+        self.env['hr.attendance'].create([
+            {'employee_id': self.employee.id, 'check_in': '2026-09-06 03:30:00',
+             'check_out': '2026-09-06 07:30:00'},
+            {'employee_id': self.employee.id, 'check_in': '2026-09-07 03:30:00',
+             'check_out': '2026-09-07 11:30:00'},
+        ])
         slip.action_compute_sheet()
+        lines = slip.worked_days_line_ids
+        self.assertNotIn('WEEKEND', lines.mapped('code'))
+        self.assertEqual(slip.total_validated_overtime, 0)
+        self.assertEqual(slip.weekend_hours, 4)
+        self.env['bambus.attendance.day.review'].create({
+            'employee_id': self.employee.id, 'company_id': self.company.id, 'date': '2026-09-06',
+            'overtime_state': 'approved', 'overtime_hours': 3, 'overtime_amount': 150,
+        })
+        slip.action_compute_sheet()
+        rows = {line.code: (line.number_of_days, line.number_of_hours) for line in slip.worked_days_line_ids}
+        self.assertEqual(rows['DAYSWORKED'], (1, 8))
+        self.assertEqual(rows['PAID_WEEKLY_OFF'], (1, 0))
+        self.assertEqual(rows['WEEKEND'], (0, 3))
+        self.assertEqual(slip.total_validated_overtime, 3)
+        self.assertEqual(slip.total_regular_pay_amount, 600)
+        report = self.env.ref('hr_payroll_community.hr_payslip_report_action')
+        rendered, _format = report._render_qweb_html(report.report_name, slip.ids)
+        self.assertIn(b'Approved Weekly-off Overtime', rendered)
+        self.assertIn(b'Paid Weekly Off Credit', rendered)
+
+        other = self.employee.copy({'name': 'Second Review Employee'})
+        other_contract = self.contract.copy({'employee_id': other.id})
+        other_slip = self.slip(employee_id=other.id, contract_id=other_contract.id,
+                              date_from='2026-09-06', date_to='2026-09-06')
+        other_slip.action_compute_sheet()
         data = self.report._data(self.wizard(report_type='review'))
         row = data['register'][0]
-        self.assertEqual((row['weekly_off_leave'], row['weekly_off_worked'], row['payable_days']), (1, .5, 1))
+        self.assertEqual((row['weekly_off_leave'], row['weekly_off_worked'], row['payable_days']), (1, .5, 2))
+        self.assertEqual((row['worked_hours'], row['ot_hours']), (8, 3))
         self.assertEqual(data['daily'][0]['status'], 'Worked Paid Weekly Off')
+        self.assertEqual(data['daily'][0]['worked'], 4)
+
+        summary = self.report._data(self.wizard(report_type='summary',
+            employee_ids=[Command.set((self.employee | other).ids)]))
+        sheet, _strings, ns, _hidden = self._compact_summary_sheet(summary)
+        for cell, value in {'H7': 1, 'H8': 1, 'H10': 2, 'N10': 8, 'O10': 3}.items():
+            self.assertEqual(float(sheet.find(f".//s:c[@r='{cell}']/s:v", ns).text), value)
 
     def test_withheld_worked_special_dates_excluded_from_saved_payable_days_and_exports(self):
         self.env.user.tz = 'Asia/Kolkata'
@@ -380,13 +418,14 @@ class TestPayrollReview(TransactionCase):
                 self.employee.id, day, kind, 'withhold', 'Pay only separately approved earnings')
             slip.action_compute_sheet()
             self.assertEqual(self.report._payable_days(slip), 0)
-            self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_hours')), 8)
+            self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_hours')),
+                             8 if kind == 'public_holiday' else 0)
         for report_type in ('review', 'summary'):
             wizard = self.wizard(report_type=report_type, payslip_status='draft')
             data = self.report._data(wizard)
             self.assertEqual(len(data['register']), 2)
             self.assertTrue(all(row['payable_days'] == 0 for row in data['register']))
-            self.assertEqual(sum(row['worked_hours'] for row in data['register']), 16)
+            self.assertEqual(sum(row['worked_hours'] for row in data['register']), 0)
             self.assertEqual(sum(row['present'] for row in data['register']), 2)
             self.assertEqual(self.report._employee_summary_rows(data['register'])[0]['payable_days'], 0)
             self.assertTrue(wizard._generate_xlsx().startswith(b'PK'))
@@ -685,7 +724,7 @@ class TestPayrollReview(TransactionCase):
                    ot_hours=0, overtime=0, fine_hours=0)
         sheet, strings, ns, hidden = self._compact_summary_sheet(data)
         for label in ('Public Holiday Days', 'Public Holiday Worked Days', 'Public Holiday Pay',
-                      'Total Work Hours'):
+                      'Regular Worked Hours'):
             self.assertTrue(hidden(label), label)
         for label in ('Staff Name', 'Salary Type', 'Contract Salary / Rate', 'Basic',
                       'Gross Salary', 'Net Pay Amount', 'Payable Days', 'Overtime Hours', 'OT Allowance Amount',
@@ -709,7 +748,7 @@ class TestPayrollReview(TransactionCase):
         self.assertFalse(hidden('Other Allowances'), 'A zero total must not hide nonzero employee values')
         self.assertFalse(hidden('Public Holiday Days'), 'Unknown is not zero')
         self.assertFalse(hidden('Public Holiday Pay'), 'One nonzero employee keeps the column visible')
-        self.assertTrue(hidden('Total Work Hours'))
+        self.assertTrue(hidden('Regular Worked Hours'))
         self.assertEqual(sheet.find("s:sheetData/s:row/s:c[@r='U10']/s:v", ns).text, '0.0')
 
     def test_compact_summary_shows_real_review_warnings_without_routine_notes(self):

@@ -1,5 +1,14 @@
 # Bambus HR Daily Ops
 
+## Weekly-off hours in payroll
+
+Upgrade **Attendance OT/Fine 18.0.3.48.0**, **Daily Ops 18.0.1.133.0**, and
+**Payroll Excel 18.0.4.28.0**. Use **Compute Sheet** on affected draft payslips
+and export Payslip Summary again. Worked Days & Inputs and the printed payslip
+show the full eligible weekly-off day credit with zero hours. Approved
+weekly-off work appears on the overtime row. Punch Logs and daily attendance
+detail retain actual hours. Hourly employees continue to use hourly attendance.
+
 ## Punch Logs group totals
 
 Daily Ops **18.0.1.132.0** shows grouped totals for overtime amount, HR-approved

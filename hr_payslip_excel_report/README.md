@@ -1,5 +1,12 @@
 # Payroll reports: standard batch workflow
 
+**18.0.4.28.0** shows regular worked hours separately from approved overtime and
+paid weekly-off days in Payslip Summary. Monthly/Daily regular hours exclude
+weekly-off punches, public-holiday work and payroll overtime. Hourly rows retain
+actual hours. Payroll Review's daily sheet retains raw punch hours. Recompute
+affected draft payslips before exporting so approved OT reflects the latest
+review in the saved payroll totals.
+
 **18.0.4.27.0** removes frozen rows/columns from Payslip Summary so the whole
 worksheet scrolls together. Grouped headings, column order/widths, both weekly-off
 counts, filter totals and print-repeat headings remain. All 49 targeted report
