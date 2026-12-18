@@ -1,5 +1,12 @@
 # Attendance Automation Test Checklist
 
+## Punch Logs group totals
+
+All 23 Attendance Dashboard tests passed on the isolated Odoo 18 test database.
+Chromium showed the approved overtime and fine totals at both the month and
+employee levels for a split shift. The backend test also checked a filter
+limited to the first punch and an excluded fine.
+
 ## Missing checkout on Daily Attendance — 18.0.1.126.0
 
 - **23 Odoo dashboard tests** and **39 Chromium component tests** passed.
