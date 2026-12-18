@@ -68,6 +68,7 @@ class HrPayslip(models.Model):
     weekend_days = fields.Float("Weekly-off Calendar Days", compute="_compute_all_stats", store=True)
     weekend_worked = fields.Float("Weekly-off Worked Days", compute="_compute_all_stats", store=True)
     weekend_hours = fields.Float("Weekly-off Worked Hours", compute="_compute_all_stats", store=True)
+    weekly_off_overtime_hours = fields.Float("Approved Weekly-off Overtime Hours", compute="_compute_all_stats", store=True)
 
 
     holiday_days = fields.Float("Public Holiday Calendar Days", compute="_compute_all_stats", store=True)
@@ -96,8 +97,7 @@ class HrPayslip(models.Model):
     paid_weekly_off_amount = fields.Float(string="Paid Weekly-off Amount", compute="_compute_all_stats", store=True)
     paid_public_holiday_days = fields.Float(string="Paid Public Holiday Days", compute="_compute_all_stats", store=True)
     paid_public_holiday_amount = fields.Float(string="Paid Public Holiday Amount", compute="_compute_all_stats", store=True)
-    # Worked-day rows already account for these fractions. Only the remaining
-    # paid-day credit belongs in the separate PAID_* worked-day rows.
+    # Track worked fractions on eligible paid dates for attendance statistics.
     paid_weekly_off_worked_days = fields.Float(compute="_compute_all_stats", store=True)
     paid_public_holiday_worked_days = fields.Float(compute="_compute_all_stats", store=True)
     withheld_weekly_off_worked_days = fields.Float(compute="_compute_all_stats", store=True)
@@ -266,6 +266,7 @@ class HrPayslip(models.Model):
 
             slip.weekend_worked = 0.0
             slip.weekend_hours = 0.0
+            slip.weekly_off_overtime_hours = 0.0
             slip.holiday_worked = 0.0
             slip.holiday_hours = 0.0
             slip.withheld_weekly_off_worked_days = 0.0
@@ -300,11 +301,8 @@ class HrPayslip(models.Model):
             emp = slip.employee_id
             contract = slip.contract_id
 
-            tzname = (
-                contract.resource_calendar_id.tz
-                if contract and contract.resource_calendar_id and contract.resource_calendar_id.tz
-                else self.env.user.tz or "UTC"
-            )
+            calendar = contract.resource_calendar_id or emp.resource_calendar_id
+            tzname = calendar.tz or self.env.user.tz or "UTC"
             public_holidays = slip._get_public_holiday_dates(
                 contract, slip.date_from, slip.date_to, tzname
             )
@@ -341,14 +339,15 @@ class HrPayslip(models.Model):
                 continue
 
             # fetch attendances in range
-            start_dt = datetime.combine(slip.date_from, time.min)
-            end_dt = datetime.combine(slip.date_to, time.max)
+            timezone = pytz.timezone(tzname)
+            start_dt = timezone.localize(datetime.combine(slip.date_from, time.min))
+            end_dt = timezone.localize(datetime.combine(slip.date_to + timedelta(days=1), time.min))
             atts = Attendance.search([
                 ("employee_id", "=", emp.id),
-                ("check_in", "<=", fields.Datetime.to_string(end_dt)),
+                ("check_in", "<", end_dt.astimezone(pytz.UTC).replace(tzinfo=None)),
                 "|",
                     ("check_out", "=", False),
-                    ("check_out", ">=", fields.Datetime.to_string(start_dt)),
+                    ("check_out", ">=", start_dt.astimezone(pytz.UTC).replace(tzinfo=None)),
             ], order="check_in asc")
 
             # group by local date (check_in local)
@@ -367,6 +366,7 @@ class HrPayslip(models.Model):
             if "bambus.attendance.day.review" in self.env:
                 approved_lines = self.env["bambus.attendance.day.review"].sudo().search([
                     ("employee_id", "=", emp.id),
+                    ("company_id", "=", (slip.company_id or emp.company_id).id),
                     ("date", ">=", slip.date_from),
                     ("date", "<=", slip.date_to),
                     "|",
@@ -454,12 +454,11 @@ class HrPayslip(models.Model):
                 day_fraction = emp._get_attendance_day_fraction(
                     d, worked, float(half_day_target), float(full_day_target))
 
-                # ✅ for HOURS BUCKETS: keep regular base hours excluding OT (as you already do)
-                base_hours = max(0.0, float(worked or 0.0) - float(ot or 0.0))
-
-
                 is_weekend = d in weekly_off_dates and d not in public_holidays
                 is_holiday = d in public_holidays
+                if is_weekend and not (approval_line and approval_line.overtime_state == "approved"):
+                    ot = ot_amount = 0.0
+                base_hours = max(0.0, worked - ot)
                 if d in withheld_regular_dates and contract.date_start <= d <= (contract.date_end or d):
                     day_fraction = base_hours = 0.0
                     slip.withheld_regular_pay_days += 1
@@ -553,7 +552,8 @@ class HrPayslip(models.Model):
 
                 if is_weekend:
                     slip.weekend_worked += day_fraction
-                    slip.weekend_hours += base_hours + ot
+                    slip.weekend_hours += worked
+                    slip.weekly_off_overtime_hours += ot
                 elif is_holiday:
                     slip.holiday_worked += day_fraction
                     slip.holiday_hours += base_hours + ot
@@ -599,6 +599,7 @@ class HrPayslip(models.Model):
             contract = slip.contract_id
             template_handles_holidays = False
             template_handles_weekly_off = False
+            template_pays_weekly_off_work = False
             template_handles_partial_pay = False
             current_day = fields.Date.to_date(slip.date_from)
             last_day = fields.Date.to_date(slip.date_to)
@@ -612,11 +613,10 @@ class HrPayslip(models.Model):
                 if (
                     day_template
                     and slip.employee_id._is_attendance_weekly_off(current_day)
-                    and day_template.overtime_enabled
-                    and day_template.weekly_off_overtime_policy != "disabled"
                 ):
                     template_handles_weekly_off = True
-                    break
+                    if day_template.overtime_enabled and day_template.weekly_off_overtime_policy != "disabled":
+                        template_pays_weekly_off_work = True
                 current_day += timedelta(days=1)
             if slip.employee_id and slip.date_from and slip.date_to and slip.holiday_days:
                 tzname = (
@@ -641,7 +641,8 @@ class HrPayslip(models.Model):
             # Use standard buckets when no template handles special dates or
             # partial attendance salary, and always for hourly contracts.
             if (not template_handles_weekly_off
-                    and not template_handles_holidays and not template_handles_partial_pay and not slip.paid_weekly_off_days
+                    and not template_handles_holidays and not template_handles_partial_pay
+                    and not slip.paid_weekly_off_days and not slip.weekly_off_overtime_hours
                     and not slip.paid_public_holiday_days
                     and not slip.withheld_weekly_off_worked_days
                     and not slip.withheld_public_holiday_worked_days
@@ -663,15 +664,12 @@ class HrPayslip(models.Model):
                 'contract_id': contract.id,
             })
 
-            # Credit rows top up eligible worked fractions to one paid day.
-            # Withheld work retains actual hours/statistics, but contributes
-            # zero normal paid days even when separately approved OT is paid.
-            weekly_credit = slip.paid_weekly_off_days - (
-                slip.paid_weekly_off_worked_days if template_handles_weekly_off else 0.0)
+            # Eligible weekly offs carry their entire day credit. Holidays
+            # still top up the fraction already carried by the HOLIDAYS row.
             holiday_credit = slip.paid_public_holiday_days - (
                 slip.paid_public_holiday_worked_days if template_handles_holidays else 0.0)
             for code, name, days in (
-                ('PAID_WEEKLY_OFF', 'Paid Weekly Off Credit', weekly_credit),
+                ('PAID_WEEKLY_OFF', 'Paid Weekly Off Credit', slip.paid_weekly_off_days),
                 ('PAID_PUBLIC_HOLIDAY', 'Paid Public Holiday Credit', holiday_credit),
             ):
                 if days > 0:
@@ -681,14 +679,16 @@ class HrPayslip(models.Model):
                         'contract_id': contract.id,
                     })
 
-            # WEEKEND worked ONLY IF enabled
-            if slip.weekend_worked > 0 and template_handles_weekly_off:
+            weekly_off_worked_days = max(
+                0.0, slip.weekend_worked - slip.paid_weekly_off_worked_days - slip.withheld_weekly_off_worked_days
+            ) if template_pays_weekly_off_work else 0.0
+            if weekly_off_worked_days or slip.weekly_off_overtime_hours:
                 res.append({
-                    'name': 'Weekend Working Days',
+                    'name': 'Weekly-off Worked Days / Approved OT' if weekly_off_worked_days else 'Approved Weekly-off Overtime',
                     'sequence': 5,
                     'code': 'WEEKEND',
-                    'number_of_days': max(0.0, slip.weekend_worked - slip.withheld_weekly_off_worked_days),
-                    'number_of_hours': slip.weekend_hours,
+                    'number_of_days': weekly_off_worked_days,
+                    'number_of_hours': slip.weekly_off_overtime_hours,
                     'contract_id': contract.id,
                 })
 

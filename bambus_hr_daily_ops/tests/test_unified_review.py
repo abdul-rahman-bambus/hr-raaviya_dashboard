@@ -314,8 +314,13 @@ class TestUnifiedAttendanceReview(TransactionCase):
                             SimpleNamespace(date_start=self.day, date_end=self.day), contract=contract)
                         self.assertEqual(daily[self.day]['day_fraction'], expected)
                     slip.action_compute_sheet()
-                    code = 'HOLIDAYS' if holiday else 'WEEKEND'
-                    self.assertEqual(slip.worked_days_line_ids.filtered(lambda row: row.code == code).number_of_days, expected)
+                    if holiday:
+                        self.assertEqual(slip.worked_days_line_ids.filtered(
+                            lambda row: row.code == 'HOLIDAYS').number_of_days, expected)
+                    else:
+                        self.assertNotIn('WEEKEND', slip.worked_days_line_ids.mapped('code'))
+                        self.assertEqual(slip.worked_days_line_ids.filtered(
+                            lambda row: row.code == 'PAID_WEEKLY_OFF').number_of_days, 1)
                 if holiday:
                     leave.unlink()
 

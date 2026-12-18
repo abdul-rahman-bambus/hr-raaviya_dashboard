@@ -1,5 +1,14 @@
 # Attendance Automation Test Checklist
 
+## Weekly-off payroll hours
+
+181 of 182 targeted Odoo tests passed. The Daily public-holiday expectation
+also failed on the unmodified baseline. Weekly-off coverage verified the draft
+worked-day rows before and after approval, the rendered payslip, and two
+employee rows with filtered Excel totals for hours, OT, and paid weekly offs.
+All 14 backend view tests passed after enabling Worked Days & Inputs. Chromium
+verified the paid day and approved OT on both payslip tabs.
+
 ## Punch Logs group totals
 
 All 23 Attendance Dashboard tests passed on the isolated Odoo 18 test database.
