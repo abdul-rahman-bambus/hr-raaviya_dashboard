@@ -286,6 +286,12 @@ Compute Sheet refreshes draft regular pay using the basic-pay divisor. Approved
 OT and fines retain their saved amounts, and finalized salary lines retain
 their stored values.
 
+For an explicit bulk update to the 30-day rate, an HR manager can open
+**HRMS → Attendance → Recalculate Approved Amounts**. Preview the selected
+company and dates, apply the eligible changes, then recompute the draft
+payslips. Approved hours and fixed-rate items keep their saved values.
+Finalized payslip dates and approvals with unmatched original rates are skipped.
+
 ### Paid-day dashboard labels
 
 On dates without punches, leave or an explicit HR status, the attendance dashboard

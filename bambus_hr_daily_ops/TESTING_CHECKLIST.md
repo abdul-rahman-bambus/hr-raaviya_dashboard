@@ -1,5 +1,12 @@
 # Attendance Automation Test Checklist
 
+## Bulk recalculation of approved amounts
+
+All 63 targeted Odoo tests passed. Chromium verified that Preview leaves saved
+amounts intact and Apply Recalculation updates eligible fine and overtime
+amounts while preserving approved hours. The backend test also covers fixed
+fine components, finalized payslip dates, audit records and repeating the run.
+
 ## Monthly basic pay on a 30-day basis
 
 114 of 115 targeted Odoo tests passed. The Daily public-holiday expectation

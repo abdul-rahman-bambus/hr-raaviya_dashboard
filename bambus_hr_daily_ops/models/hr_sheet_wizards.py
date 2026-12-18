@@ -5,6 +5,20 @@ from datetime import datetime, time, timedelta
 import pytz
 
 
+SALARY_MULTIPLIERS = {"salary_1": 1.0, "salary_1_5": 1.5, "salary_2": 2.0}
+SALARY_ADJUSTMENT_TYPES = frozenset((*SALARY_MULTIPLIERS, "salary_minute", "half_day", "full_day"))
+
+
+def salary_adjustment_amount(calculation_type, hours, daily_rate, hourly_rate):
+    if calculation_type == "half_day":
+        return daily_rate / 2
+    if calculation_type == "full_day":
+        return daily_rate
+    if calculation_type == "salary_minute":
+        return hours * hourly_rate
+    return hours * hourly_rate * SALARY_MULTIPLIERS.get(calculation_type, 0.0)
+
+
 class AttendanceAutomationAssignWizard(models.TransientModel):
     _name = "bambus.attendance.automation.assign.wizard"
     _description = "Assign Employees to Attendance Automation"
@@ -430,17 +444,8 @@ class BambusHrOvertimeWizard(models.TransientModel):
                 amount = wizard.rate
             elif wizard.calculation_type == "fixed_hour":
                 amount = hours * wizard.rate
-            elif wizard.calculation_type == "half_day":
-                amount = daily_rate / 2.0
-            elif wizard.calculation_type == "full_day":
-                amount = daily_rate
-            elif wizard.calculation_type == "regularize":
-                amount = 0.0
             else:
-                multiplier = {"salary_1": 1.0, "salary_1_5": 1.5, "salary_2": 2.0}.get(
-                    wizard.calculation_type, 0.0
-                )
-                amount = hours * hourly_rate * multiplier
+                amount = salary_adjustment_amount(wizard.calculation_type, hours, daily_rate, hourly_rate)
             wizard.overtime_amount = max(amount or 0.0, 0.0)
 
     @api.model
@@ -733,19 +738,10 @@ class BambusHrFineWizard(models.TransientModel):
                 amount = wizard.rate
             elif wizard.calculation_type == "fixed_hour":
                 amount = hours * wizard.rate
-            elif wizard.calculation_type == "half_day":
-                amount = daily_rate / 2.0
-            elif wizard.calculation_type == "full_day":
-                amount = daily_rate
-            elif wizard.calculation_type == "regularize":
-                amount = 0.0
             elif wizard.calculation_type == "salary_minute":
                 amount = hours * 60.0 * salary_per_minute
             else:
-                multiplier = {"salary_1": 1.0, "salary_1_5": 1.5, "salary_2": 2.0}.get(
-                    wizard.calculation_type, 0.0
-                )
-                amount = hours * hourly_rate * multiplier
+                amount = salary_adjustment_amount(wizard.calculation_type, hours, daily_rate, hourly_rate)
             wizard.fine_amount = max(amount or 0.0, 0.0)
             wizard.salary_per_minute = salary_per_minute
 

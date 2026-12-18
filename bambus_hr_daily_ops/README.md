@@ -1,5 +1,17 @@
 # Bambus HR Daily Ops
 
+## Recalculate approved fines and overtime in bulk
+
+Upgrade Daily Ops to **18.0.1.134.0** after deploying the 30-day salary rate.
+An HR manager can open **HRMS → Attendance → Recalculate Approved Amounts**,
+select a company and date range, and preview the change in fines and OT before
+applying it. The action keeps the approved hours and uses the saved calculation
+type. It updates amounts that match the previous calendar-month formula.
+Fixed amounts, already updated amounts and dates covered by finalized payslips
+retain their saved values. Items with missing or unmatched rates are skipped.
+Each update records the previous and revised approval in attendance Logs.
+Run **Compute Sheet** on the affected draft payslips to refresh payroll totals.
+
 ## Weekly-off hours in payroll
 
 Upgrade **Attendance OT/Fine 18.0.3.48.0**, **Daily Ops 18.0.1.133.0**, and

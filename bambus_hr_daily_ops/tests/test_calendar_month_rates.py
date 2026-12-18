@@ -253,3 +253,47 @@ class TestCalendarMonthRates(TransactionCase):
         line.action_refresh()
         self.assertEqual((line.overtime_amount, line.fine_amount), (expected_ot, expected_fine))
         self.assertEqual([(row.id, row.total) for row in slip.line_ids], salary_lines)
+
+    def test_bulk_recalculation_preserves_hours_fixed_fines_and_finalized_payroll(self):
+        employee, contract = self.worker()
+        self.template.write({'salary_hours_basis': 'fixed', 'salary_calculation_hours': 8})
+        day = date(2026, 7, 6)
+        review = self.line(employee, contract, day)
+        review.write({
+            'overtime_state': 'approved', 'overtime_hours': 1,
+            'overtime_calculation_type': 'salary_1', 'overtime_amount': 48.39,
+            'fine_state': 'approved', 'fine_hours': .75,
+            'fine_amount': 34.19, 'fine_calculation_type': 'fixed', 'fine_rate': 34.19,
+            'fine_review_data': {
+                'late': {'state': 'approved', 'hours': .5, 'amount': 24.19, 'calculation_type': 'salary_minute'},
+                'early': {'state': 'approved', 'hours': .25, 'amount': 10, 'calculation_type': 'fixed'},
+            },
+        })
+        locked_employee, locked_contract = self.worker()
+        locked_review = self.line(locked_employee, locked_contract, day)
+        locked_review.write({
+            'fine_state': 'approved', 'fine_hours': .5, 'fine_amount': 24.19,
+            'fine_calculation_type': 'salary_minute',
+        })
+        self.env['hr.payslip'].create({
+            'employee_id': locked_employee.id, 'contract_id': locked_contract.id,
+            'date_from': day, 'date_to': day, 'state': 'done',
+        })
+        wizard = self.env['bambus.attendance.reprice.wizard'].create({
+            'date_from': day, 'date_to': day,
+        })
+        wizard.action_preview()
+        self.assertEqual((review.fine_amount, review.overtime_amount), (34.19, 48.39))
+        self.assertIn('finalized payslips: 1', wizard.preview)
+        wizard.action_apply()
+        self.assertEqual((review.fine_hours, review.overtime_hours), (.75, 1))
+        self.assertEqual((review.fine_amount, review.overtime_amount), (35, 50))
+        self.assertEqual(review.fine_review_data['early']['amount'], 10)
+        self.assertEqual(locked_review.fine_amount, 24.19)
+        audits = self.env['bambus.hr.attendance.time.audit'].search([
+            ('employee_id', '=', employee.id), ('date', '=', day),
+            ('adjustment_type', 'in', ['fine', 'overtime']),
+        ])
+        self.assertEqual({audit.previous_review['amount'] for audit in audits}, {34.19, 48.39})
+        wizard.action_preview()
+        self.assertFalse(wizard.preview_signature)

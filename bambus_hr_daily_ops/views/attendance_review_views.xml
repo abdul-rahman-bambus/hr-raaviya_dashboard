@@ -1,4 +1,38 @@
 <odoo>
+  <record id="view_attendance_reprice_wizard" model="ir.ui.view">
+    <field name="name">bambus.attendance.reprice.wizard.form</field>
+    <field name="model">bambus.attendance.reprice.wizard</field>
+    <field name="arch" type="xml">
+      <form string="Recalculate Approved Attendance Amounts">
+        <group>
+          <field name="company_id" options="{'no_create': True}"/>
+          <field name="date_from"/>
+          <field name="date_to"/>
+          <field name="preview_signature" invisible="1"/>
+        </group>
+        <div class="text-muted">Update approved salary-based fines and overtime to the 30-day rate. Approved hours stay as saved. Finalized payslip dates and amounts that cannot be reconciled to the previous rate are skipped.</div>
+        <field name="preview" nolabel="1" invisible="not preview"/>
+        <footer>
+          <button name="action_preview" string="Preview" type="object" class="btn-secondary"/>
+          <button name="action_apply" string="Apply Recalculation" type="object" class="btn-primary" invisible="not preview_signature"/>
+          <button string="Cancel" special="cancel" class="btn-secondary"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="action_attendance_reprice" model="ir.actions.act_window">
+    <field name="name">Recalculate Approved Attendance Amounts</field>
+    <field name="res_model">bambus.attendance.reprice.wizard</field>
+    <field name="view_mode">form</field>
+    <field name="target">new</field>
+  </record>
+  <menuitem id="menu_attendance_reprice"
+            name="Recalculate Approved Amounts"
+            parent="menu_bambus_hrms_attendance"
+            action="action_attendance_reprice"
+            sequence="24"
+            groups="hr.group_hr_manager"/>
+
   <record id="view_half_day_leave_wizard" model="ir.ui.view">
     <field name="name">bambus.hr.half.day.leave.wizard.form</field>
     <field name="model">bambus.hr.half.day.leave.wizard</field>
