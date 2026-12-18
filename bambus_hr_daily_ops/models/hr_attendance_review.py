@@ -11,6 +11,14 @@ REVIEW_STATES = [
     ("rejected", "Excluded"),
 ]
 
+PUNCH_LOG_SUM_FIELDS = (
+    "bambus_overtime_amount",
+    "bambus_approved_overtime_hours",
+    "bambus_approved_overtime_amount",
+    "bambus_approved_fine_hours",
+    "bambus_approved_fine_amount",
+)
+
 
 class HrAttendance(models.Model):
     _inherit = "hr.attendance"
@@ -66,6 +74,46 @@ class HrAttendance(models.Model):
         compute="_compute_bambus_review_values",
         compute_sudo=True,
     )
+
+    @api.model
+    def get_views(self, views, options=None):
+        result = super().get_views(views, options)
+        if "list" in result["views"]:
+            list_fields = result["models"][self._name]["fields"]
+            for name in PUNCH_LOG_SUM_FIELDS:
+                if name in list_fields:
+                    list_fields[name]["aggregator"] = "sum"
+        return result
+
+    @api.model
+    def _web_read_group(self, domain, fields, groupby, limit=None, offset=0, orderby=False, lazy=True):
+        sum_fields = [name for name in PUNCH_LOG_SUM_FIELDS if f"{name}:sum" in fields]
+        if not sum_fields:
+            return super()._web_read_group(domain, fields, groupby, limit, offset, orderby, lazy)
+
+        # SQL can group the punch IDs using the normal access rules and filters.
+        # Read the live values in one batch so the existing daily-summary row
+        # still determines which punch carries the approval for a split day.
+        computed_specs = {f"{name}:sum" for name in sum_fields}
+        specs = [spec for spec in fields if spec not in computed_specs]
+        groups = super()._web_read_group(
+            domain, [*specs, "bambus_group_punches:recordset(id)"],
+            groupby, limit, offset, orderby, lazy,
+        )
+        punches_by_group = [group.pop("bambus_group_punches").ids for group in groups]
+        punches = self.browse([punch_id for ids in punches_by_group for punch_id in ids])
+        monetary_fields = {name for name in sum_fields if self._fields[name].type == "monetary"}
+        read_fields = [*sum_fields, "currency_id"] if monetary_fields else sum_fields
+        # These values also depend on review records outside the punch model.
+        punches.invalidate_recordset(sum_fields, flush=False)
+        values_by_id = {row["id"]: row for row in punches.read(read_fields, load=None)}
+        for group, punch_ids in zip(groups, punches_by_group):
+            rows = [values_by_id[punch_id] for punch_id in punch_ids]
+            currencies = {row["currency_id"] for row in rows} if monetary_fields else set()
+            for name in sum_fields:
+                if name not in monetary_fields or len(currencies) <= 1:
+                    group[name] = sum(row[name] for row in rows)
+        return groups
 
     @api.depends("employee_id", "check_in", "check_out")
     def _compute_bambus_review_values(self):

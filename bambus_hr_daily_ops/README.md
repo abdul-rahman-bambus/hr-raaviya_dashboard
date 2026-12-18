@@ -1,5 +1,13 @@
 # Bambus HR Daily Ops
 
+## Punch Logs group totals
+
+Daily Ops **18.0.1.132.0** shows grouped totals for overtime amount, HR-approved
+overtime hours and amount, and HR-approved fine hours and amount. Upgrade Daily
+Ops and reload Punch Logs. Each daily approval contributes through its last
+punch, so a split shift contributes the approval once. Group monetary totals
+appear when the punches share a currency.
+
 ## Attendance Excel Report menu
 
 Upgrade **Daily Ops 18.0.1.131.0** and reload the web client. Open **HRMS →

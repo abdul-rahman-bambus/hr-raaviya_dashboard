@@ -1,5 +1,9 @@
 # Attendance approvals and weekly-off pay
 
+In Daily Ops **18.0.1.132.0**, grouped Punch Logs sum the approved overtime and
+fine hours and amounts from the last punch carrying each daily review.
+Pending and excluded decisions contribute zero.
+
 With **Daily Ops 18.0.1.115.0**, **Late & OT Approvals** shows one card per
 employee with either item pending. A card remains in the queue until both items
 are resolved. Approved actions are labeled **Approved**, in dark red for

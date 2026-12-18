@@ -849,6 +849,37 @@ class TestAttendanceDashboard(TransactionCase):
         self.assertEqual(last.bambus_approved_fine_hours, 0.25)
         self.assertEqual(last.bambus_approved_fine_amount, 12.5)
 
+        totals = {
+            "bambus_approved_overtime_hours": 1.5,
+            "bambus_approved_overtime_amount": 150,
+            "bambus_approved_fine_hours": 0.25,
+            "bambus_approved_fine_amount": 12.5,
+        }
+        view = self.env.ref("hr_attendance.view_attendance_tree")
+        list_fields = attendance_model.get_views([(view.id, "list")])["models"]["hr.attendance"]["fields"]
+        for name in totals:
+            self.assertEqual(list_fields[name]["aggregator"], "sum")
+
+        fields_to_sum = [f"{name}:sum" for name in totals]
+        domain = [("id", "in", (first | last).ids)]
+        month, = attendance_model.web_read_group(domain, fields_to_sum, ["check_in:month"])["groups"]
+        employee_group, = attendance_model.web_read_group(
+            month["__domain"], fields_to_sum, ["employee_id"]
+        )["groups"]
+        for group in (month, employee_group):
+            self.assertEqual({name: group[name] for name in totals}, totals)
+
+        first_punch_group, = attendance_model.web_read_group(
+            [("id", "=", first.id)], fields_to_sum, ["employee_id"]
+        )["groups"]
+        self.assertEqual({name: first_punch_group[name] for name in totals}, dict.fromkeys(totals, 0))
+
+        line.write({"fine_state": "rejected"})
+        updated_group, = attendance_model.web_read_group(domain, fields_to_sum, ["employee_id"])["groups"]
+        self.assertEqual(updated_group["bambus_approved_fine_hours"], 0)
+        self.assertEqual(updated_group["bambus_approved_fine_amount"], 0)
+        self.assertEqual(updated_group["bambus_approved_overtime_amount"], 150)
+
         # Odoo form onchange uses a NewId record. It must not be sorted against
         # the persisted integer ID of the same attendance. Keep the same
         # checkout value so the computation cannot avoid the ID tie by sorting
