@@ -1,6 +1,5 @@
 
 from odoo import models, fields
-from calendar import monthrange
 
 
 class HrContract(models.Model):
@@ -57,13 +56,7 @@ class HrContract(models.Model):
         ),
     )
 
-    def _get_monthly_daily_rate(self, day):
-        """Salary-derived attendance adjustment rate for the work date's month.
-
-        Keep the month length independent of the payslip range, work schedule,
-        contract start/end dates and today's date. Callers pass the local work
-        date so month-end punches and historical reviews use the right divisor.
-        """
+    def _get_monthly_daily_rate(self, day=None):
+        """Return the fixed 30-day rate for basic proration and adjustments."""
         self.ensure_one()
-        day = fields.Date.to_date(day or fields.Date.context_today(self))
-        return (self.wage or 0.0) / monthrange(day.year, day.month)[1]
+        return (self.wage or 0.0) / 30

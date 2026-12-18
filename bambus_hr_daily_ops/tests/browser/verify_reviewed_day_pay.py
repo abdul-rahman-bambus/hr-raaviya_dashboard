@@ -144,7 +144,7 @@ def main():
                 assert abs(result['total_regular_pay_amount'] - expected) < .01, result
                 if args.fine_only:
                     totals = read('hr.payslip', slips[index], ['basic_pay', 'net_pay'])
-                    assert abs(totals['net_pay'] - (78.99, 241.36, 119.25)[index]) < .01, totals
+                    assert abs(totals['net_pay'] - (72.73, 241.36, 119.25)[index]) < .01, totals
                 if index < 2:
                     assert result['total_working_days'] == 1, result
                     detail = read('bambus.hr.payslip.attendance.detail', result['attendance_deduction_detail_ids'][0], ['rate', 'rate_unit', 'hours', 'amount'])
@@ -218,7 +218,7 @@ def main():
             assert page.get_by_placeholder('Search Staff by Name, Department or Schedule').input_value() == ''
             assert not errors, errors
             if args.fine_only:
-                print('PASS: fine-only template selector, full day pay before approval, six-hour Early Exit Fine, Monthly net 78.99, Daily net 241.36, Hourly net 119.25, approval navigation, saved rate units, both XLSX exports, explicit half-leave suggestion/Cancel and Daily Attendance button.')
+                print('PASS: fine-only template selector, full day pay before approval, six-hour Early Exit Fine, Monthly net 72.73, Daily net 241.36, Hourly net 119.25, approval navigation, saved rate units, both XLSX exports, explicit half-leave suggestion/Cancel and Daily Attendance button.')
             else:
                 print('PASS: installed policy, separate session decisions, broad Late/Fine final-approval navigation and Daily Attendance button, Monthly/Daily day pay, unchanged Hourly hours, rate units, both XLSX exports, explicit legacy reassessment/Cancel/audit, PM half-leave suggestion and Cancel.')
         finally:

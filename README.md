@@ -32,7 +32,7 @@ respecting date/week restrictions. On a date without sessions (e.g. Sunday), it
 uses calendar hours per day, falling back to 8 when unavailable. Fixed Hours must
 be greater than zero and at most 24. It affects Monthly/Daily per-minute fines
 and salary-multiplier fine/OT/holiday review rates, including 1x, 1.5x and 2x.
-Monthly salary-derived adjustment rates use calendar days in the attendance month. Hourly
+Monthly salary-derived adjustment rates use a 30-day divisor. Hourly
 contracts retain their explicit hourly rate. Fixed amounts and fixed per-hour
 rates, raw punches, full/half-day classification, breaks and OT windows remain
 unchanged. Schedule-based salary OT now uses the date's hours rather than a
@@ -141,10 +141,11 @@ paid calendar month earns the contracted monthly wage. Evaluate coverage and pay
 for each month separately, including when a payslip spans two months. Paid weekly
 offs and paid public holidays use the same basic-pay basis for eligible credits.
 
-Per-minute fine detection and salary-derived HR adjustment rates use the number
-of calendar days in the attendance month. Daily and Hourly rates and saved
-approvals retain their existing treatment. Upgrade `bambus_hr_attendance_ot_fine`
-to **18.0.3.49.0** and recompute affected draft payslips before exporting.
+Monthly per-minute fines and salary-derived overtime use the same 30-day
+daily rate. Fixed rates, Daily and Hourly contract rates, and saved approvals
+retain their existing treatment. Upgrade `custom_hr_payroll` to **18.0.4.24.0**
+and `bambus_hr_attendance_ot_fine` to **18.0.3.49.0** and recompute affected
+draft payslips before exporting.
 
 ## Documentation and release status
 
@@ -164,7 +165,7 @@ client is explicitly excluded.
 save the HR daily snapshot/audit without creating/updating actual attendance
 punches or invoking automatic fine/OT detection. Do not assume dashboard-entered
 times have completed the punch-to-payroll flow. The readiness document also tracks
-calendar-month salary rollout and rounding checks requiring client verification.
+monthly salary rollout and rounding checks requiring client verification.
 
 Upgrade the affected modules in the target Odoo deployment, reload the client,
 confirm effective company/employee templates and salary rules, and recompute draft

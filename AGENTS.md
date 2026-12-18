@@ -75,10 +75,10 @@ Read the root README and the affected module documentation before changing behav
   Do not silently rewrite finalized salary lines.
 - Prorated Monthly basic pay uses wage divided by 30 for normal paid-day
   equivalents. A fully paid calendar month earns the contracted monthly wage.
-  Evaluate coverage separately for each local month. Per-minute fine detection
-  and salary-derived HR review rates use `hr.contract._get_monthly_daily_rate(day)`
-  with the calendar days in the local attendance month. Daily/Hourly wages,
-  fixed rates, saved approvals and finalized salary lines retain their existing rules.
+  Evaluate coverage separately for each local month. Proration, per-minute fine
+  detection and salary-derived HR review rates share
+  `hr.contract._get_monthly_daily_rate(day)`. Daily/Hourly wages, fixed rates,
+  saved approvals and finalized salary lines retain their existing rules.
 
 - Salary Rate Conversion on the effective attendance template uses date-specific
   scheduled work hours by default, or explicitly configured fixed hours (0 < h <= 24).

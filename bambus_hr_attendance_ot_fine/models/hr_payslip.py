@@ -599,8 +599,7 @@ class HrPayslip(models.Model):
                 fully_paid = credits['full_days'] == calendar_days
                 # Keep a fully paid month at the contract wage. A partial
                 # month is prorated on the fixed 30-day payroll basis.
-                divisor = calendar_days if fully_paid else 30
-                daily_basic = contract.wage / divisor
+                daily_basic = contract.wage / calendar_days if fully_paid else contract._get_monthly_daily_rate()
                 slip.total_regular_pay_amount += contract.wage if fully_paid else credits['pay_days'] * daily_basic
                 slip.paid_weekly_off_amount += credits['weekly_off'] * daily_basic
                 slip.paid_public_holiday_amount += credits['public_holiday'] * daily_basic

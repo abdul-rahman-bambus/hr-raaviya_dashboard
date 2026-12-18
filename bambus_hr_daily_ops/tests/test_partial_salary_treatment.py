@@ -79,8 +79,8 @@ class TestPartialSalaryTreatment(TransactionCase):
         self.wizard(line).action_save()
         slip = self.slip(employee, contract)
         self.assertAlmostEqual(slip.total_regular_pay_amount, 8000 / 30)
-        self.assertEqual(slip.total_fine_amount, 187.68)
-        self.assertEqual(self.net(slip), 78.99)
+        self.assertEqual(slip.total_fine_amount, 193.94)
+        self.assertEqual(self.net(slip), 72.73)
         self.assertEqual(slip.total_working_days, 1)
 
     def test_dashboard_exposes_whole_day_fine_and_saved_review(self):
@@ -484,8 +484,8 @@ class TestPartialSalaryTreatment(TransactionCase):
         self.assertEqual((slip.weekend_worked, slip.withheld_weekly_off_worked_days), (1.5, 1))
         self.assertEqual(sum(slip.worked_days_line_ids.mapped('number_of_days')), 11)
         self.assertEqual(slip.total_overtime_amount, 773.75)
-        self.assertAlmostEqual(slip.total_fine_amount, 294.55, places=2)
-        self.assertEqual(self.net(slip), 3412.53)
+        self.assertAlmostEqual(slip.total_fine_amount, 300.81, places=2)
+        self.assertEqual(self.net(slip), 3406.27)
         self.assertEqual(sum(reviews.mapped('overtime_amount')), 773.75)
         if 'report.hr_payslip_excel_report.payroll_review' in self.env:
             wizard = self.env['payslip.excel.wizard'].create({'report_type': 'summary',
@@ -496,7 +496,7 @@ class TestPartialSalaryTreatment(TransactionCase):
                 wizard.report_type = report_type
                 row = report._data(wizard)['register'][0]
                 self.assertEqual((row['payable_days'], row['basic'], row['overtime'], row['fine'], row['net']),
-                                 (11, 2933.33, 773.75, 294.55, 3412.53))
+                                 (11, 2933.33, 773.75, 300.81, 3406.27))
                 self.assertAlmostEqual(row['worked_hours'], 25)
                 self.assertEqual(row['weekly_off_worked'], 1.5)
                 self.assertTrue(wizard._generate_xlsx().startswith(b'PK'))

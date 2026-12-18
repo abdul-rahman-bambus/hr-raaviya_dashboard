@@ -7,6 +7,14 @@ also failed on the unmodified baseline. The tests covered the December payroll
 example of 11.5 payable days on an 18,000 salary, partial February and cross-month
 periods, full 28–31-day months, paid-day withholding, and saved OT and fine rates.
 
+The salary-derived adjustment checks use the same 30-day divisor for detection,
+HR review, and salary-multiplier overtime. On an 18,000 monthly salary and an
+eight-hour salary day, 265 fine minutes yield 331.25 and two hours at 1.5× yield
+225. Previously approved amounts and finalized salary lines retain their values.
+294 of 296 tests passed in the combined Daily Ops and Payroll Excel run. The
+native hourly checkout and Daily public-holiday failures also reproduced on
+the unmodified baseline.
+
 ## Weekly-off payroll hours
 
 181 of 182 targeted Odoo tests passed. The Daily public-holiday expectation

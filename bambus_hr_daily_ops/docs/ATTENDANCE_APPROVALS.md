@@ -105,7 +105,7 @@ respecting date/week restrictions. On a date without sessions (e.g. Sunday), it
 uses calendar hours per day, falling back to 8 when unavailable. Fixed Hours must
 be greater than zero and at most 24. It affects Monthly/Daily per-minute fines
 and salary-multiplier fine/OT/holiday review rates, including 1x, 1.5x and 2x.
-Monthly salary-derived adjustment rates use calendar days in the attendance month. Hourly
+Monthly salary-derived adjustment rates use a 30-day divisor. Hourly
 contracts retain their explicit hourly rate. Fixed amounts and fixed per-hour
 rates, raw punches, full/half-day classification, breaks and OT windows remain
 unchanged. Schedule-based salary OT now uses the date's hours rather than a
@@ -277,12 +277,10 @@ other earnings/deductions. Check the payroll review and attendance Monthly
 Summary exports against the payslip. Disable each paid-off switch to verify
 no-punch credits disappear while approved extra earnings stay separate.
 
-### Calendar-month rates (20 October 2026)
+### Monthly basic and salary-derived adjustment rates
 
-Monthly salary-derived OT and fine review rates use the calendar days in the
-local attendance date's month, including leap years. Prorated monthly basic
-uses wage divided by 30, with paid-day fractions and credits calculated before
-currency rounding. A fully paid calendar month earns the full monthly wage.
+Monthly salary-derived OT, fines and prorated monthly basic use wage divided
+by 30. Apply paid-day fractions and salary-rate conversions before rounding. A fully paid calendar month earns the full monthly wage.
 
 Compute Sheet refreshes draft regular pay using the basic-pay divisor. Approved
 OT and fines retain their saved amounts, and finalized salary lines retain
@@ -342,8 +340,8 @@ Paid-day counters and normal-pay statistics reflect the decision; attendance
 reports use the same eligibility helpers and payroll exports use payslip totals.
 Run **Compute Sheet** on draft payslips to refresh generated credit rows and
 salary lines. Already finalized salary lines are not automatically rewritten.
-For example, on a 12,000 Monthly contract in October, withholding one otherwise
-paid date removes 12,000 / 31 (about 387.10) from normal pay; separately approved
+For example, on a prorated 12,000 Monthly payslip, removing one eligible paid
+day reduces normal pay by 400. Separately approved
 extra pay and fines retain their saved amounts.
 
 Restart Odoo, upgrade `bambus_hr_attendance_ot_fine` to `18.0.3.27.0` and
