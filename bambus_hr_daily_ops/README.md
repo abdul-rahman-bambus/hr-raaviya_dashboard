@@ -488,10 +488,10 @@ timezone and local check-in date, including all split punches. Dates without
 punches open an empty list. Normal attendance access and editing permissions apply.
 The existing Logs button continues to show the dashboard's time/audit history.
 
-Upgrade `bambus_hr_daily_ops` to **18.0.1.87.0**, restart Odoo and reload the web
-client to load the new icon and navigation. Opening the list does not change
-attendance, approvals or payroll; corrections to punches still require the usual
-review and draft-payslip recomputation.
+With Daily Ops **18.0.1.135.0**, use the **Attendance** breadcrumb or browser
+**Back** to return from Punch Logs. The dashboard reloads the selected date
+and shows the updated punches. A fresh visit opens on today's date.
+Upgrade the module and reload the web client.
 
 ### Why keep Weekly Off Policy?
 
