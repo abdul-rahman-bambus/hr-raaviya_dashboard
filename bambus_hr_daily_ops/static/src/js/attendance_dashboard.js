@@ -4,6 +4,7 @@ import { Component, onWillStart, onWillUnmount, useEffect, useRef, useState } fr
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
+import { useSetupAction } from "@web/search/action_hook";
 
 export class AttendanceDashboard extends Component {
     static template = "bambus_hr_daily_ops.AttendanceDashboard";
@@ -14,11 +15,11 @@ export class AttendanceDashboard extends Component {
         this.action = useService("action");
         this.notification = useService("notification");
         const actionParams = this.props.action?.params || {};
-        this.initialDate = actionParams.selected_date;
+        const routeDate = actionParams.attendance_date || this.props.action?.context?.params?.attendance_date;
         this.state = useState({
             loading: true,
             data: null,
-            selectedDate: this.initialDate || this.today(),
+            selectedDate: this.props.state?.selectedDate || actionParams.selected_date || routeDate || this.today(),
             error: "",
             query: actionParams.employee_query || "",
             employeeFilterId: actionParams.filter_employee_id || false,
@@ -32,6 +33,12 @@ export class AttendanceDashboard extends Component {
         });
         this.loadSequence = 0;
         this.batchSize = 25;
+        useSetupAction({
+            getLocalState: () => ({selectedDate: this.state.selectedDate}),
+        });
+        useEffect(() => {
+            this.props.updateActionState?.({attendance_date: this.state.selectedDate});
+        }, () => [this.state.selectedDate]);
         this.scrollSentinel = useRef("scrollSentinel");
         useEffect(() => {
             if (!this.state.serverPaging || !this.state.hasMore || this.state.loading ||
@@ -44,7 +51,7 @@ export class AttendanceDashboard extends Component {
         }, () => [this.state.data?.date, this.state.serverPaging, this.state.hasMore,
             this.state.loading, this.state.loadingMore, this.state.moreError, this.dateNavigationLocked]);
         onWillUnmount(() => { clearTimeout(this.filterTimer); ++this.loadSequence; });
-        onWillStart(() => this.load(this.initialDate));
+        onWillStart(() => this.load());
     }
 
     load(date, {afterReview = false, reuseApprovalDetection = false} = {}) {

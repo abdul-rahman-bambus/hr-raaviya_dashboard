@@ -41,6 +41,7 @@ class DashboardUpdates(unittest.TestCase):
         self.page.add_script_tag(content='''
             const { Component, onWillStart, onWillUnmount, useEffect, useRef, useState } = owl;
             const useService = name => owl.useEnv().services[name];
+            const useSetupAction = () => {};
             const _t = (text, ...args) => args.reduce((value, arg) => value.replace('%s', arg), text);
             const registry = { category: () => ({ add() {} }) };
             const user = { context: { allowed_company_ids: [1, 2] } };

@@ -465,6 +465,15 @@ approved money, and both XLSX downloads. No client assets changed in this fix.
 
 ## Daily-card attendance pencil navigation
 
+In **18.0.1.135.0**, select a past date, open an employee's Punch Logs with the
+pencil, edit a checkout, and return using the Attendance breadcrumb or browser
+Back. The dashboard should show the selected date and refreshed worked hours.
+Opening Daily Attendance from its menu should show today's date.
+
+Validation passed in 17 backend tests, 40 OWL Chromium tests, and the installed
+Chromium workflow for Monthly, Daily, and Hourly employees. The installed check
+covered both return paths and verified that the saved fine was preserved.
+
 Upgrade `bambus_hr_daily_ops` to **18.0.1.87.0** and reload the client. Verify the
 pencil beside each employee name opens the native Punch Logs list for that
 employee and selected dashboard date. Split punches must all appear; other

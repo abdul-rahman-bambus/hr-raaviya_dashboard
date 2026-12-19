@@ -81,10 +81,15 @@ def main():
                 workers.append((employee, name, punches))
             page.goto(url + '/odoo?debug=assets')
             page.wait_for_selector('.o_web_client', timeout=60000)
-            for employee, name, punches in workers:
-                page.evaluate("""() => odoo.__WOWL_DEBUG__.root.env.services.action.doAction({
-                    type: 'ir.actions.client', tag: 'bambus_attendance_editor',
-                    params: {selected_date: '2026-10-22'}})""")
+            action, = rpc('ir.model.data', 'search_read', [[
+                ['module', '=', 'bambus_hr_daily_ops'], ['name', '=', 'action_bambus_hr_attendance_editor'],
+            ]], {'fields': ['res_id']})
+            for index, (employee, name, punches) in enumerate(workers):
+                page.evaluate("""actionId => odoo.__WOWL_DEBUG__.root.env.services.action.doAction(
+                    actionId, {clearBreadcrumbs: true})""", action['res_id'])
+                date_input = page.locator('input[type="date"]')
+                expect(date_input).not_to_have_value('2026-10-22')
+                date_input.fill('2026-10-22')
                 page.get_by_placeholder('Search Staff by Name, Department or Schedule').fill(name)
                 card = page.locator('.o_bae_employee').filter(has_text=name)
                 expect(card).to_contain_text('8h 15m')
@@ -96,14 +101,17 @@ def main():
                 assert all(name in row.inner_text() for row in rows.all())
                 visible = [record['id'] for record in loaded.value.json()['result']['records']]
                 assert sorted(visible) == sorted(punches)
-                action = rpc('bambus.attendance.dashboard', 'open_dashboard_attendance_entries',
+                entries = rpc('bambus.attendance.dashboard', 'open_dashboard_attendance_entries',
                     [employee, '2026-10-22'])
-                assert sorted(rpc('hr.attendance', 'search', [action['domain']])) == sorted(punches)
+                assert sorted(rpc('hr.attendance', 'search', [entries['domain']])) == sorted(punches)
                 # Native ORM edit while away from the dashboard; return through
                 # the action stack exactly as the pencil workflow does.
                 rpc('hr.attendance', 'write', [[punches[1]],
                     {'check_out': utc('2026-10-22 17:45')}])
-                page.evaluate('() => odoo.__WOWL_DEBUG__.root.env.services.action.restore()')
+                if index == 1:
+                    page.go_back()
+                else:
+                    page.locator('.o_control_panel_breadcrumbs').get_by_text('Attendance', exact=True).click()
                 search = page.get_by_placeholder('Search Staff by Name, Department or Schedule')
                 search.fill(name)
                 expect(page.locator('.o_bae_employee').filter(has_text=name)).to_contain_text('7h 15m')
