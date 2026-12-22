@@ -184,6 +184,8 @@ class AttendanceDashboard(models.AbstractModel):
         if not isinstance(sessions, list) or any(
             not isinstance(row, dict) or (row.get('id') is not False and
                                           (type(row.get('id')) is not int or row['id'] <= 0))
+            or type(row.get('deleted', False)) is not bool
+            or (row.get('deleted') and not row['id'])
             for row in sessions
         ):
             raise ValidationError(_('Invalid attendance sessions.'))
@@ -212,9 +214,12 @@ class AttendanceDashboard(models.AbstractModel):
                     raise ValidationError(_('Enter a valid local time in HH:MM format.'))
                 return local.astimezone(pytz.UTC).replace(tzinfo=None)
 
-            updates, additions = {}, []
+            updates, additions, deletions = {}, [], []
             for row in sessions:
                 punch_id = row['id']
+                if row.get('deleted'):
+                    deletions.append(punch_id)
+                    continue
                 punch = punches.browse(punch_id) if punch_id else attendance.browse()
                 original = self._dashboard_punch_times(punch, day, timezone) if punch else {}
                 check_in, check_out = row.get('check_in'), row.get('check_out')
@@ -234,12 +239,13 @@ class AttendanceDashboard(models.AbstractModel):
                     updates[punch.id] = values
                 elif not punch:
                     additions.append(dict(values, employee_id=employee.id, check_out=values.get('check_out', False)))
-            if updates or additions:
-                punches._save_dashboard_punch_batch(updates, additions, reason.strip())
+            changed = updates or additions or deletions
+            if changed:
+                punches._save_dashboard_punch_batch(updates, additions, deletions, reason.strip())
 
             filters = card_filters or {}
             dashboard = self.with_context(_dashboard_punches_recomputed=_DASHBOARD_PUNCHES_RECOMPUTED) \
-                if updates or additions else self
+                if changed else self
             return dashboard.get_attendance_dashboard(
                 day, offset=0, limit=1, refresh_employee_id=employee.id,
                 query=filters.get('query', ''), status_filter=filters.get('status_filter', 'all'),

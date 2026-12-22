@@ -495,18 +495,24 @@ Upgrade the module and reload the web client.
 
 ### Correct split punches from Daily Attendance
 
-In **18.0.1.136.0**, click a Monthly or Daily employee's check-in, checkout,
+Click a Monthly or Daily employee's check-in, checkout,
 or **Missing Checkout** badge to open **Update Punch Times**. Each session
 has its own times. Use **Add Session** when both punches for a session are
-missing. For an overnight checkout, enter the actual time and select
-**Next day**. A reason is optional.
+missing. In **18.0.1.137.0**, the card shows a compact green punch tile when
+punches exist. The small **Mark Present** action is available when the
+employee's status needs an explicit HR update.
+
+Use the trash icon to remove a session. A saved punch is marked for deletion
+until you save. Select **Undo** to keep it. Checkout uses the selected date by
+default. Tick **Next day** when the checkout happened after midnight, for
+example a 23:45 check-in followed by a 00:30 checkout. A reason is optional.
 
 **Save All Changes** saves the corrected punches together, records the changes
 in Logs and refreshes the employee card and dashboard totals in place. The
 selected date, search, filters and scroll position are preserved. A card leaves
 the list if its updated status no longer matches the active filter. Existing
 fine and overtime rules determine whether HR needs to review a changed amount.
-The pencil opens Punch Logs for record deletion as before.
+The pencil opens the full Punch Logs list.
 
 ### Why keep Weekly Off Policy?
 

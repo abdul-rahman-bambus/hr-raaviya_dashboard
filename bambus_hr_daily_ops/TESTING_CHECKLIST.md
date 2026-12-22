@@ -465,6 +465,16 @@ approved money, and both XLSX downloads. No client assets changed in this fix.
 
 ## Daily-card attendance pencil navigation
 
+In **18.0.1.137.0**, verify that Monthly and Daily punch tiles are green when
+punches exist and the status label remains readable on the card. Delete a
+saved session, undo the deletion, then delete it again and save. Check that
+hours and any affected fine or overtime review are updated, and that Logs
+records the deletion. Add and remove an unsaved row. Verify that checkout
+uses the selected date unless **Next day** is checked.
+
+Validation passed in 52 Odoo tests, 41 OWL Chromium tests and the installed
+Monthly and Daily punch editor workflow.
+
 In **18.0.1.136.0**, open **Update Punch Times** from a Monthly or Daily card.
 Correct a recorded time, close a missing checkout, and add a session. Verify
 that **Next day** closes an overnight punch on the following date, and that
