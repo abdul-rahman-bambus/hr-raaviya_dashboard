@@ -502,6 +502,9 @@ missing. In **18.0.1.137.0**, the card shows a compact green punch tile when
 punches exist. The small **Mark Present** action is available when the
 employee's status needs an explicit HR update.
 
+In **18.0.1.138.0**, Hourly cards also use the compact punch tile. Either
+time opens the Hourly punch editor.
+
 Use the trash icon to remove a session. A saved punch is marked for deletion
 until you save. Select **Undo** to keep it. Checkout uses the selected date by
 default. Tick **Next day** when the checkout happened after midnight, for
