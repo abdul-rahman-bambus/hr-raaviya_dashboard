@@ -906,6 +906,56 @@ class DashboardUpdates(unittest.TestCase):
         self.assertEqual(self.page.locator('input[title="Punch In"]').first.input_value(), '09:00')
         self.assertEqual(self.page.evaluate('component.state.totalRows'), 60)
 
+    def test_split_punch_editor_keeps_entered_times_and_refreshes_only_the_card(self):
+        self.mount_paged_editor()
+        self.page.add_style_tag(path=str(ROOT / 'css/attendance_dashboard.css'))
+        self.page.add_style_tag(content='.o_bambus_attendance_dashboard { height: 420px; }')
+        self.page.evaluate("""() => {
+            const employee = component.state.data.daily_attendance[0];
+            Object.assign(employee, {wage_type: 'monthly', missing_checkout: true});
+            component.state.statusFilter = 'present';
+            window.savedCard = document.querySelector('.o_bae_employee');
+        }""")
+        missing_checkout = self.page.get_by_role('button', name='Missing Checkout', exact=True)
+        missing_checkout.evaluate('(button) => button.scrollIntoView({block: "start"})')
+        missing_checkout.click()
+        scroll_top = self.page.locator('.o_bambus_attendance_dashboard').evaluate('(el) => el.scrollTop')
+        self.assertGreater(scroll_top, 0)
+        self.assertEqual(self.page.evaluate('requests[1].args.slice(1, 3)'), [
+            'get_dashboard_punch_sessions', [1, '2026-10-07']])
+        self.page.evaluate("""requests[1].resolve({version: [], sessions: [
+            {id: 1, check_in: '09:50', check_out: '13:00', checkout_day_offset: 0},
+            {id: 2, check_in: '19:00', check_out: '', checkout_day_offset: 0},
+        ]})""")
+        dialog = self.page.get_by_role('dialog', name='Update Punch Times')
+        checkout = dialog.get_by_label('Check Out', exact=True).nth(1)
+        checkout.wait_for()
+        self.tick()
+        self.assertTrue(checkout.evaluate('(input) => document.activeElement === input'))
+        checkout.fill('00:30')
+        dialog.get_by_label('Checkout day').nth(1).select_option('1')
+        dialog.get_by_role('button', name='+ Add Session').click()
+        dialog.get_by_label('Check In', exact=True).nth(2).fill('13:45')
+        dialog.get_by_label('Check Out', exact=True).nth(2).fill('18:45')
+        dialog.get_by_role('button', name='Save All Changes').click()
+        self.assertEqual(self.page.evaluate('requests[2].args[2][2][1].checkout_day_offset'), 1)
+        self.assertEqual(self.page.evaluate('requests[2].args[3].reason'), '')
+        self.page.evaluate("requests[2].reject(new Error('Times overlap.'))")
+        dialog.get_by_role('alert').get_by_text('Times overlap.').wait_for()
+        self.assertEqual(checkout.input_value(), '00:30')
+        dialog.get_by_role('button', name='Save All Changes').click()
+        self.page.evaluate("""requests[3].resolve({
+            daily_attendance: [{id: 1, check_out: '12:30 AM', worked_hours: 13.65, missing_checkout: false}],
+            metrics: {punched_out: 25}, departments: [], shifts: [], card_refresh: {total: 60},
+        })""")
+        dialog.wait_for(state='hidden')
+        self.assertTrue(self.page.evaluate('savedCard === document.querySelector(".o_bae_employee")'))
+        self.assertEqual(self.page.locator('input[type=date]').input_value(), '2026-10-07')
+        self.assertEqual(self.page.locator('.o_bambus_attendance_dashboard').evaluate('(el) => el.scrollTop'), scroll_top)
+        self.assertEqual(self.page.evaluate('component.state.statusFilter'), 'present')
+        self.assertEqual(self.page.evaluate('component.state.data.metrics.punched_out'), 25)
+        self.assertEqual(self.page.evaluate('requests.length'), 4)
+
     def test_scroll_batch_appends_without_replacing_existing_rows(self):
         self.mount_paged_editor()
         self.page.evaluate("window.firstRow = component.state.data.daily_attendance[0]; intersect([{isIntersecting:true}])")

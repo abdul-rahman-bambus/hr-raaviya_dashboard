@@ -7,6 +7,9 @@ import pytz
 from .attendance_read_scope import DashboardReadScope
 
 
+_DASHBOARD_PUNCHES_RECOMPUTED = object()
+
+
 class AttendanceDashboard(models.AbstractModel):
     _name = 'bambus.attendance.dashboard'
     _description = 'Daily Attendance Service'
@@ -108,6 +111,14 @@ class AttendanceDashboard(models.AbstractModel):
         ))
 
     @api.model
+    def _dashboard_punch_domain(self, employee, day, timezone):
+        start = timezone.localize(datetime.combine(day, time.min))
+        end = timezone.localize(datetime.combine(day + timedelta(days=1), time.min))
+        return [('employee_id', '=', employee.id),
+                ('check_in', '>=', start.astimezone(pytz.UTC).replace(tzinfo=None)),
+                ('check_in', '<', end.astimezone(pytz.UTC).replace(tzinfo=None))]
+
+    @api.model
     def open_dashboard_attendance_entries(self, employee_id, selected_date):
         """Open actual punches using the dashboard's local check-in date."""
         self.env['hr.attendance'].check_access('read')
@@ -119,19 +130,121 @@ class AttendanceDashboard(models.AbstractModel):
         if not day:
             raise ValidationError(_("Select an attendance date."))
         timezone = pytz.timezone(self.env.context.get('tz') or self.env.user.tz or 'UTC')
-        start = timezone.localize(datetime.combine(day, time.min))
-        end = timezone.localize(datetime.combine(day + timedelta(days=1), time.min))
         return {
             'type': 'ir.actions.act_window',
             'name': _("Attendance Entries: %(employee)s (%(date)s)", employee=employee.name, date=day),
             'res_model': 'hr.attendance',
             'views': [(False, 'list'), (False, 'form')],
             'target': 'current',
-            'domain': [('employee_id', '=', employee.id),
-                       ('check_in', '>=', fields.Datetime.to_string(start.astimezone(pytz.UTC).replace(tzinfo=None))),
-                       ('check_in', '<', fields.Datetime.to_string(end.astimezone(pytz.UTC).replace(tzinfo=None)))],
+            'domain': [(field, op, fields.Datetime.to_string(value) if field == 'check_in' else value)
+                       for field, op, value in self._dashboard_punch_domain(employee, day, timezone)],
             'context': {'default_employee_id': employee.id},
         }
+
+    @api.model
+    def _dashboard_punch_employee(self, employee_id, selected_date):
+        if not self.env.user.has_group('hr.group_hr_user'):
+            raise UserError(_('Only HR officers can update employee attendance.'))
+        employee = self.env['hr.employee'].browse(employee_id).exists()
+        day = fields.Date.to_date(selected_date)
+        if not employee or not day:
+            raise UserError(_('Select an employee and attendance date.'))
+        employee.check_access('read')
+        if employee.company_id != self.env.company:
+            raise UserError(_('Select the employee company before updating attendance.'))
+        if employee._get_attendance_contract(day).wage_type not in ('monthly', 'daily'):
+            raise UserError(_('This punch editor requires a Monthly or Daily contract on the selected date.'))
+        timezone = pytz.timezone(self.env.context.get('tz') or self.env.user.tz or 'UTC')
+        return employee, day, timezone
+
+    @api.model
+    def _dashboard_punch_times(self, punch, day, timezone):
+        start = pytz.UTC.localize(punch.check_in).astimezone(timezone)
+        end = pytz.UTC.localize(punch.check_out).astimezone(timezone) if punch.check_out else None
+        return {
+            'id': punch.id, 'check_in': start.strftime('%H:%M'),
+            'check_out': end.strftime('%H:%M') if end else '',
+            'checkout_day_offset': (end.date() - day).days if end else 0,
+        }
+
+    @api.model
+    def get_dashboard_punch_sessions(self, employee_id, selected_date):
+        employee, day, timezone = self._dashboard_punch_employee(employee_id, selected_date)
+        punches = self.env['hr.attendance'].search(self._dashboard_punch_domain(employee, day, timezone),
+                                                  order='check_in, id')
+        punches.check_access('write')
+        return {'sessions': [self._dashboard_punch_times(punch, day, timezone) for punch in punches],
+                'version': punches._revision_punches()}
+
+    @api.model
+    def save_dashboard_punch_sessions(self, employee_id, selected_date, sessions, version,
+                                      reason='', card_filters=None):
+        employee, day, timezone = self._dashboard_punch_employee(employee_id, selected_date)
+        attendance = self.env['hr.attendance']
+        if not isinstance(sessions, list) or any(
+            not isinstance(row, dict) or (row.get('id') is not False and
+                                          (type(row.get('id')) is not int or row['id'] <= 0))
+            for row in sessions
+        ):
+            raise ValidationError(_('Invalid attendance sessions.'))
+        if not isinstance(reason, str):
+            raise ValidationError(_('Enter the reason as text.'))
+        with self.env.cr.savepoint():
+            # Update the row version without changing employee data. Concurrent
+            # saves, including two inserts on an empty day, then retry with a
+            # fresh database snapshot before comparing the punches.
+            self.env.cr.execute('UPDATE hr_employee SET write_date = write_date WHERE id = %s', [employee.id])
+            punches = attendance.search(self._dashboard_punch_domain(employee, day, timezone), order='check_in, id')
+            punches.check_access('write')
+            if punches:
+                self.env.cr.execute('SELECT id FROM hr_attendance WHERE id IN %s ORDER BY id FOR UPDATE',
+                                    [tuple(punches.ids)])
+                punches.invalidate_recordset(['check_in', 'check_out'])
+            existing_ids = [row['id'] for row in sessions if row['id']]
+            if sorted(existing_ids) != sorted(punches.ids) or version != punches._revision_punches():
+                raise UserError(_('The punches changed while you were editing. Reopen the editor to see the latest times.'))
+
+            def parse(value, date):
+                try:
+                    local = timezone.localize(datetime.combine(date, datetime.strptime(value, '%H:%M').time()),
+                                              is_dst=None)
+                except (TypeError, ValueError, pytz.InvalidTimeError):
+                    raise ValidationError(_('Enter a valid local time in HH:MM format.'))
+                return local.astimezone(pytz.UTC).replace(tzinfo=None)
+
+            updates, additions = {}, []
+            for row in sessions:
+                punch_id = row['id']
+                punch = punches.browse(punch_id) if punch_id else attendance.browse()
+                original = self._dashboard_punch_times(punch, day, timezone) if punch else {}
+                check_in, check_out = row.get('check_in'), row.get('check_out')
+                next_day = row.get('checkout_day_offset', 0)
+                if type(next_day) is not int or next_day not in (0, 1, original.get('checkout_day_offset')):
+                    raise ValidationError(_('Select a valid checkout day.'))
+                if not punch and not check_in and not check_out:
+                    continue
+                values = {}
+                if check_in != original.get('check_in'):
+                    values['check_in'] = parse(check_in, day)
+                if check_out != original.get('check_out', '') or next_day != original.get('checkout_day_offset', 0):
+                    if not check_out and punch and punch.check_out:
+                        raise ValidationError(_('Enter a checkout time to correct this completed session.'))
+                    values['check_out'] = parse(check_out, day + timedelta(days=next_day)) if check_out else False
+                if punch and values:
+                    updates[punch.id] = values
+                elif not punch:
+                    additions.append(dict(values, employee_id=employee.id, check_out=values.get('check_out', False)))
+            if updates or additions:
+                punches._save_dashboard_punch_batch(updates, additions, reason.strip())
+
+            filters = card_filters or {}
+            dashboard = self.with_context(_dashboard_punches_recomputed=_DASHBOARD_PUNCHES_RECOMPUTED) \
+                if updates or additions else self
+            return dashboard.get_attendance_dashboard(
+                day, offset=0, limit=1, refresh_employee_id=employee.id,
+                query=filters.get('query', ''), status_filter=filters.get('status_filter', 'all'),
+                employee_filter_id=filters.get('employee_filter_id', False),
+            )
 
     @api.model
     def _employee_day_adjustments(self, employee, day, attendances, review, automation=None):
@@ -240,7 +353,8 @@ class AttendanceDashboard(models.AbstractModel):
             (reuse_detection is True and offset > 0)
             or (reuse_detection == 'approval_filter' and offset == 0 and status_filter == 'approvals')
         )
-        if detected_attendances and not use_saved_detection:
+        if (detected_attendances and not use_saved_detection
+                and self.env.context.get('_dashboard_punches_recomputed') is not _DASHBOARD_PUNCHES_RECOMPUTED):
             self.env["hr.attendance.overtime"].sudo().bambus_recompute_range(
                 detected_attendances.employee_id.ids, day, day
             )
