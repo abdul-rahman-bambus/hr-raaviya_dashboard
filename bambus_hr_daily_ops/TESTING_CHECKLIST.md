@@ -465,6 +465,20 @@ approved money, and both XLSX downloads. No client assets changed in this fix.
 
 ## Daily-card attendance pencil navigation
 
+In **18.0.1.136.0**, open **Update Punch Times** from a Monthly or Daily card.
+Correct a recorded time, close a missing checkout, and add a session. Verify
+that **Next day** closes an overnight punch on the following date, and that
+entering a reason is optional. Save once. Check that the same card and totals
+refresh, with the date, search, filters and scroll position retained.
+Confirm that an overlapping correction rolls back all changes and the popup
+keeps the entered values on failure.
+
+Validated with 51 Odoo tests, 41 OWL Chromium tests and the installed Monthly
+and Daily browser workflow. A local benchmark with 300 synthetic employees
+returned one card per save. Three server-side samples with the ORM cache
+cleared between calls took 4–7 ms to open and 67–80 ms to save and return the
+card and totals. These timings exclude the network and browser.
+
 In **18.0.1.135.0**, select a past date, open an employee's Punch Logs with the
 pencil, edit a checkout, and return using the Attendance breadcrumb or browser
 Back. The dashboard should show the selected date and refreshed worked hours.

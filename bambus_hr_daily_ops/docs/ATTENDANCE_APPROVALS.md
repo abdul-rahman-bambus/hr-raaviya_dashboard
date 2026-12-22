@@ -516,3 +516,12 @@ edit punches or create Time Off. HR can use Open Daily Dashboard for the exact
 employee/date; ordinary readers remain in the read-only view. Pending leave is not
 an approved absence/half day, Monthly paid-day/withholding statuses remain derived,
 and actual overnight checkouts are labeled with their day offset.
+
+## Correcting split punches
+
+On Daily Attendance, click a Monthly or Daily employee's check-in, checkout,
+or **Missing Checkout** to edit the selected day's sessions. Enter the actual
+times, use **Next day** for an overnight checkout, and add a session if both
+punches are missing. **Save All Changes** accepts an optional reason and records
+the original and corrected punches in Logs. If the resulting fine or overtime
+proposal changes, review the affected item using the existing approval flow.

@@ -531,6 +531,53 @@ class TestIndependentAttendance(TransactionCase):
         self.assertFalse(review.overtime_re_review_required)
         self.assertEqual(review.overtime_amount, 0)
 
+    def test_dashboard_punch_batch_audits_and_reviews_final_times(self):
+        employee, _contract, am, pm, review = self.revision_case()
+        original = self.service.get_dashboard_punch_sessions(employee.id, self.day)
+        sessions = original['sessions']
+        # The first checkout moves past the former afternoon check-in.
+        sessions[0].update(check_in='09:45', check_out='14:50')
+        sessions[1].update(check_in='15:00', check_out='18:45')
+        sessions.append({'id': False, 'check_in': '19:00', 'check_out': '00:30', 'checkout_day_offset': 1})
+        result = self.service.save_dashboard_punch_sessions(employee.id, self.day, sessions, original['version'],
+                                                            reason='HR verified the punches.')
+        self.assertEqual([row['id'] for row in result['daily_attendance']], [employee.id])
+        self.assertEqual(result['date'], str(self.day))
+        self.assertEqual(am.check_out, datetime(2026, 10, 22, 14, 50))
+        self.assertEqual(pm.check_in, datetime(2026, 10, 22, 15))
+        saved = self.service.get_dashboard_punch_sessions(employee.id, self.day)
+        self.assertEqual(saved['sessions'][2]['checkout_day_offset'], 1)
+        self.assertTrue(review.fine_re_review_required)
+        self.assertTrue(review.overtime_re_review_required)
+        audit = self.env['bambus.hr.attendance.time.audit'].search([
+            ('employee_id', '=', employee.id), ('adjustment_type', '=', 'attendance'),
+            ('date', '=', self.day), ('change_details', 'ilike', 'HR verified the punches.')])
+        self.assertEqual(len(audit), 1)
+        self.assertEqual(len(audit.punch_changes['after']), 3)
+        self.assertEqual(audit.updated_by_id, self.env.user)
+        with self.assertRaisesRegex(UserError, 'punches changed'):
+            self.service.save_dashboard_punch_sessions(employee.id, self.day, sessions, original['version'])
+
+    def test_dashboard_punch_batch_closes_open_checkout_and_rolls_back_overlap(self):
+        employee, _contract = self.person('monthly')
+        attendance = self.env['hr.attendance']
+        morning = attendance.create({'employee_id': employee.id, 'check_in': datetime(2026, 10, 22, 9, 45, 3),
+                                     'check_out': datetime(2026, 10, 22, 14)})
+        afternoon = attendance.create({'employee_id': employee.id, 'check_in': datetime(2026, 10, 22, 14, 45)})
+        opening = self.service.get_dashboard_punch_sessions(employee.id, self.day)
+        sessions = opening['sessions']
+        sessions[0]['check_out'] = '15:00'
+        sessions[1]['check_out'] = '21:00'
+        with self.assertRaises(ValidationError):
+            self.service.save_dashboard_punch_sessions(employee.id, self.day, sessions, opening['version'])
+        self.assertEqual(morning.check_out, datetime(2026, 10, 22, 14))
+        self.assertFalse(afternoon.check_out)
+        sessions[0]['check_out'] = '14:00'
+        result = self.service.save_dashboard_punch_sessions(employee.id, self.day, sessions, opening['version'])
+        self.assertEqual(morning.check_in.second, 3)
+        self.assertEqual(afternoon.check_out, datetime(2026, 10, 22, 21))
+        self.assertFalse(result['daily_attendance'][0]['missing_checkout'])
+
     def test_noop_or_metadata_edit_does_not_supersede_or_duplicate_audit(self):
         employee, contract, am, pm, review = self.revision_case()
         Audit = self.env['bambus.hr.attendance.time.audit']

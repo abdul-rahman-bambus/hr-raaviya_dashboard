@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
   <t t-name="bambus_hr_daily_ops.AttendanceEditor">
-    <div class="o_bambus_attendance_dashboard">
+    <div class="o_bambus_attendance_dashboard" t-ref="attendanceScroll">
       <div class="o_bad_toolbar">
         <div><h2>Attendance</h2><span t-if="state.data">Update daily employee attendance · <t t-esc="state.data.company"/></span></div>
         <div class="o_bad_actions" t-if="state.data">
@@ -40,10 +40,18 @@
               <div class="o_bae_employee_info"><div><strong t-esc="employee.name"/><span t-att-class="'o_bae_wage_badge o_bae_wage_' + wageBadge(employee).className" t-att-title="'Wage type: ' + wageBadge(employee).label" t-esc="wageBadge(employee).label"/><button type="button" class="btn btn-link o_bae_attendance_entries" title="Open attendance entries" aria-label="Open attendance entries" t-on-click="() => this.openAttendanceEntries(employee)"><i class="fa fa-pencil" aria-hidden="true"/></button><small t-if="employee.employee_code">#<t t-esc="employee.employee_code"/></small></div><span t-if="employee.has_attendance"><t t-esc="employee.status_label"/> · <t t-esc="formatHours(employee.worked_hours)"/> Hrs</span><span t-elif="employee.leave_id" class="text-warning" t-esc="employee.leave_is_half_day ? 'Half Day Leave' : 'Full Day Leave'"/><span t-elif="employee.status === 'absent'" class="text-danger">Absent</span><span t-elif="employee.status === 'present'" class="text-success">Present</span><span t-elif="employee.status === 'paid_weekly_off' || employee.status === 'paid_public_holiday'" class="text-success" t-esc="employee.status_label"/><span t-elif="employee.status === 'unpaid_weekly_off' || employee.status === 'unpaid_public_holiday'" class="text-warning" t-esc="employee.status_label"/><span t-else="" class="text-danger">Not Marked</span><span t-if="employee.paid_day_withheld &amp;&amp; employee.status !== 'unpaid_weekly_off' &amp;&amp; employee.status !== 'unpaid_public_holiday'" class="text-warning" t-att-title="employee.paid_day_reason">
                 <t t-if="employee.paid_day_kind === 'regular'">Normal Day Pay Withheld</t>
                 <t t-else="">Paid-off Credit Withheld</t>
-              </span><span t-if="employee.missing_checkout" class="o_bae_missing_checkout_label">Missing Checkout</span><span t-esc="employee.shift"/><span t-if="employee.contract_wage_label" class="o_bae_contract_wage"><t t-esc="employee.contract_wage_label"/>: <t t-esc="employee.currency_symbol"/> <t t-esc="employee.contract_wage_amount"/></span><div class="o_bae_links"><button type="button" class="btn btn-link" t-on-click="() => this.openLogs(employee)"><i class="fa fa-list"/> Logs <t t-if="employee.logs.length">(<t t-esc="employee.logs.length"/>)</t></button><button t-if="employee.paid_day_eligible || employee.paid_day_withheld" type="button" class="btn btn-link" t-att-disabled="isSaving(employee.id)" t-on-click="() => this.openPaidDayDecision(employee)"><t t-if="employee.paid_day_kind === 'regular'" t-esc="employee.paid_day_withheld ? 'Restore Normal Day Pay' : 'Withhold Normal Day Pay'"/>
+              </span><t t-if="employee.missing_checkout">
+                <button t-if="canUsePunchEditor(employee)" type="button" class="o_bae_missing_checkout_label"
+                        t-att-disabled="isSaving(employee.id)" t-on-click="(ev) => this.openPunchEditor(employee, 'check_out', ev)">Missing Checkout</button>
+                <span t-else="" class="o_bae_missing_checkout_label">Missing Checkout</span>
+              </t><span t-esc="employee.shift"/><span t-if="employee.contract_wage_label" class="o_bae_contract_wage"><t t-esc="employee.contract_wage_label"/>: <t t-esc="employee.currency_symbol"/> <t t-esc="employee.contract_wage_amount"/></span><div class="o_bae_links"><button type="button" class="btn btn-link" t-on-click="() => this.openLogs(employee)"><i class="fa fa-list"/> Logs <t t-if="employee.logs.length">(<t t-esc="employee.logs.length"/>)</t></button><button t-if="employee.paid_day_eligible || employee.paid_day_withheld" type="button" class="btn btn-link" t-att-disabled="isSaving(employee.id)" t-on-click="() => this.openPaidDayDecision(employee)"><t t-if="employee.paid_day_kind === 'regular'" t-esc="employee.paid_day_withheld ? 'Restore Normal Day Pay' : 'Withhold Normal Day Pay'"/>
                   <t t-else="" t-esc="employee.paid_day_withheld ? 'Restore Paid Day' : 'Withhold Paid Day'"/></button></div></div>
               <fieldset class="o_bae_actions" t-att-disabled="isSaving(employee.id)">
-                <div t-att-class="'o_bae_action present ' + (employee.status === 'present' ? 'active' : '')"><button type="button" t-on-click="() => this.setStatus(employee, 'present')"><b>P</b><span>Present</span></button><div t-if="!employee.is_hourly"><input type="time" title="Punch In" t-att-value="employee.check_in_value" t-on-change="(ev) => this.updateEmployeeField(employee, 'check_in_value', ev)"/><i class="fa fa-long-arrow-right"/><input type="time" title="Punch Out" t-att-value="employee.check_out_value" t-on-change="(ev) => this.updateEmployeeField(employee, 'check_out_value', ev)"/></div><div t-else=""><button type="button" t-on-click="() => this.openTimingAdjustment(employee)"><b>PI</b> <t t-esc="employee.check_in || 'Punch In'"/></button><i class="fa fa-long-arrow-right"/><button type="button" t-on-click="() => this.openTimingAdjustment(employee)"><b>PO</b> <t t-esc="employee.check_out || 'Punch Out'"/></button></div></div>
+                <div t-att-class="'o_bae_action present ' + (employee.status === 'present' ? 'active' : '')"><button type="button" t-on-click="() => this.setStatus(employee, 'present')"><b>P</b><span>Present</span></button><div t-if="canUsePunchEditor(employee)">
+                  <button type="button" aria-label="Edit check-in" t-on-click="(ev) => this.openPunchEditor(employee, 'check_in', ev)"><b>PI</b> <t t-esc="employee.check_in || 'Punch In'"/></button>
+                  <i class="fa fa-long-arrow-right"/>
+                  <button type="button" aria-label="Edit checkout" t-on-click="(ev) => this.openPunchEditor(employee, 'check_out', ev)"><b>PO</b> <t t-esc="employee.check_out || 'Punch Out'"/></button>
+                </div><div t-elif="!employee.is_hourly"><input type="time" title="Punch In" t-att-value="employee.check_in_value" t-on-change="(ev) => this.updateEmployeeField(employee, 'check_in_value', ev)"/><i class="fa fa-long-arrow-right"/><input type="time" title="Punch Out" t-att-value="employee.check_out_value" t-on-change="(ev) => this.updateEmployeeField(employee, 'check_out_value', ev)"/></div><div t-else=""><button type="button" t-on-click="() => this.openTimingAdjustment(employee)"><b>PI</b> <t t-esc="employee.check_in || 'Punch In'"/></button><i class="fa fa-long-arrow-right"/><button type="button" t-on-click="() => this.openTimingAdjustment(employee)"><b>PO</b> <t t-esc="employee.check_out || 'Punch Out'"/></button></div></div>
                 <button t-if="!employee.is_hourly" type="button" t-att-class="'o_bae_action halfday ' + (employee.status === 'halfday' || (employee.leave_id &amp;&amp; employee.leave_is_half_day) ? 'active' : '')" t-on-click="() => this.createHalfDayLeave(employee)"><b>HD</b><span t-esc="employee.status === 'halfday' || (employee.leave_id &amp;&amp; employee.leave_is_half_day) ? 'View Half Day Leave' : 'Half Day Leave'"/></button>
                 <button type="button" t-att-class="'o_bae_action absent ' + (employee.status === 'absent' ? 'active' : '')" t-on-click="() => this.toggleAbsent(employee)"><b>A</b><span t-esc="employee.status === 'absent' ? 'Remove Absent' : 'Absent'"/></button>
                 <button type="button" class="o_bae_action fine"
@@ -72,6 +80,57 @@
             </div>
             <div t-if="!state.serverPaging" class="o_bad_pagination"><div class="o_bad_page_summary">Showing <strong t-esc="firstVisibleEmployee"/>–<strong t-esc="lastVisibleEmployee"/> of <strong t-esc="filteredDailyEmployees.length"/> employees</div><div class="o_bad_page_size"><label for="o_bae_page_size">Rows per page</label><select id="o_bae_page_size" class="form-select form-select-sm" t-att-value="state.pageSize" t-on-change="updatePageSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></div><div class="btn-group"><button class="btn btn-outline-secondary btn-sm" t-att-disabled="state.currentPage === 1" t-on-click="() => this.goToPage(state.currentPage - 1)"><i class="fa fa-chevron-left"/></button><span class="btn btn-light btn-sm disabled">Page <t t-esc="state.currentPage"/> of <t t-esc="pageCount"/></span><button class="btn btn-outline-secondary btn-sm" t-att-disabled="state.currentPage === pageCount" t-on-click="() => this.goToPage(state.currentPage + 1)"><i class="fa fa-chevron-right"/></button></div></div>
         </section>
+        <t t-portal="'body'">
+          <div t-if="state.punchEditor" class="o_baa_modal_backdrop" t-on-click.self="closePunchEditor">
+            <t t-set="editor" t-value="state.punchEditor"/>
+            <form class="o_baa_modal o_bae_punch_editor" role="dialog" aria-modal="true" aria-labelledby="o_bae_punch_title"
+                  t-on-submit.prevent="savePunchSessions" t-on-keydown="onPunchEditorKeydown">
+              <header class="o_baa_header">
+                <div><span class="o_baa_icon"><i class="fa fa-clock-o"/></span><div>
+                  <h3 id="o_bae_punch_title">Update Punch Times</h3>
+                  <p><strong t-esc="editor.employee.name"/> · <t t-esc="editor.date"/></p>
+                </div></div>
+                <button type="button" aria-label="Close" t-att-disabled="editor.saving" t-on-click="closePunchEditor"><i class="fa fa-times"/></button>
+              </header>
+              <div class="o_baa_body" t-ref="punchEditorBody">
+                <p t-if="editor.loading" role="status">Loading punch times…</p>
+                <p t-if="editor.error" role="alert" class="alert alert-danger" t-esc="editor.error"/>
+                <button t-if="!editor.loading &amp;&amp; !editor.version" type="button" class="btn btn-outline-primary" t-on-click="loadPunchSessions">Retry</button>
+                <fieldset t-if="editor.version" t-att-disabled="editor.saving">
+                  <div t-foreach="editor.sessions" t-as="session" t-key="session.key" class="o_baa_grid o_bae_punch_session">
+                    <strong>Session <t t-esc="session_index + 1"/></strong>
+                    <label>
+                      <span>Check In</span><input type="time" t-att-required="session.id || session.check_out" t-model="session.check_in"
+                          t-att-data-punch-focus="editor.focusSession === session.key &amp;&amp; editor.focusField === 'check_in' ? '' : undefined"/>
+                    </label>
+                    <div>
+                      <label>
+                        <span>Check Out</span><input type="time" t-model="session.check_out"
+                            t-att-data-punch-focus="editor.focusSession === session.key &amp;&amp; editor.focusField === 'check_out' ? '' : undefined"/>
+                      </label>
+                      <small t-if="session.id &amp;&amp; !session.check_out" class="o_bae_missing_checkout_label">Missing Checkout</small>
+                      <label t-if="session.check_out" class="o_bae_punch_day">
+                        <span>Checkout day</span>
+                        <select t-model.number="session.checkout_day_offset">
+                          <option value="0">Same day</option><option value="1">Next day</option>
+                          <option t-if="session.checkout_day_offset &gt; 1" t-att-value="session.checkout_day_offset">+<t t-esc="session.checkout_day_offset"/> days</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-link px-0" t-on-click="() => this.addPunchSession()">+ Add Session</button>
+                  <label class="o_baa_note"><span>Reason (optional)</span><textarea rows="2" t-model="editor.reason"/></label>
+                </fieldset>
+              </div>
+              <footer class="o_baa_footer">
+                <button type="button" class="btn btn-light" t-att-disabled="editor.saving" t-on-click="closePunchEditor">Cancel</button>
+                <button type="submit" class="btn btn-primary" t-att-disabled="editor.saving || editor.loading || !editor.version">
+                  <t t-esc="editor.saving ? 'Saving…' : 'Save All Changes'"/>
+                </button>
+              </footer>
+            </form>
+          </div>
+        </t>
         <div class="o_baa_modal_backdrop" t-if="state.timingAdjustment" t-on-click.self="closeTimingAdjustment">
           <section class="o_baa_modal" role="dialog" aria-modal="true" aria-labelledby="o_bat_title">
             <header class="o_baa_header"><div><span class="o_baa_icon"><i class="fa fa-clock-o"/></span><div><h3 id="o_bat_title">Update Punch Times</h3><p><strong t-esc="state.timingAdjustment.employee.name"/> · <t t-esc="state.data.date"/></p></div></div><button type="button" t-on-click="closeTimingAdjustment" aria-label="Close"><i class="fa fa-times"/></button></header>

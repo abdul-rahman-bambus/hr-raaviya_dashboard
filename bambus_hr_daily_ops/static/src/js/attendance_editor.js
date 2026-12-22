@@ -1,5 +1,6 @@
 /** @odoo-module **/
 
+import { useEffect, useRef } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { registry } from "@web/core/registry";
 import { AttendanceDashboard } from "./attendance_dashboard";
@@ -18,9 +19,112 @@ export class AttendanceEditor extends AttendanceDashboard {
         this.state.logEmployee = null;
         this.state.adjustment = null;
         this.state.timingAdjustment = null;
+        this.state.punchEditor = null;
         this.state.paidDayDecision = null;
         this.cardRefreshSequence = 0;
         this.appliedCardRefreshSequence = 0;
+        this.punchEditorBody = useRef("punchEditorBody");
+        this.attendanceScroll = useRef("attendanceScroll");
+        useEffect((body) => {
+            body?.querySelector("[data-punch-focus]")?.focus({preventScroll: true});
+        }, () => [this.punchEditorBody.el, this.state.punchEditor?.focusSession]);
+        useEffect((editor) => {
+            if (!editor && this.punchEditorTrigger) {
+                this.punchEditorTrigger.focus({preventScroll: true});
+                this.punchEditorTrigger = null;
+                if (this.attendanceScroll.el) {
+                    this.attendanceScroll.el.scrollTop = this.punchEditorScrollTop;
+                }
+            }
+        }, () => [this.state.punchEditor]);
+    }
+
+    get dateNavigationLocked() {
+        return super.dateNavigationLocked || Boolean(this.state.punchEditor);
+    }
+
+    canUsePunchEditor(employee) {
+        return ["monthly", "daily"].includes(employee.wage_type);
+    }
+
+    openPunchEditor(employee, focusField, event) {
+        if (this.isSaving(employee.id) || this.state.punchEditor) return;
+        this.punchEditorTrigger = event.currentTarget;
+        this.punchEditorScrollTop = this.attendanceScroll.el?.scrollTop || 0;
+        this.state.punchEditor = {
+            employee, date: this.state.data.date, focusField,
+            sessions: [], reason: "", loading: false, saving: false, error: "",
+        };
+        this.loadPunchSessions();
+    }
+
+    async loadPunchSessions() {
+        const form = this.state.punchEditor;
+        if (!form || form.loading) return;
+        form.error = "";
+        form.loading = true;
+        try {
+            const data = await this.orm.silent.call("bambus.attendance.dashboard", "get_dashboard_punch_sessions",
+                [form.employee.id, form.date]);
+            form.version = data.version;
+            form.sessions = data.sessions.map((session, key) => ({...session, key}));
+            if (!form.sessions.length) {
+                this.addPunchSession(form);
+            } else {
+                const missing = form.sessions.findIndex((session) => !session.check_out);
+                form.focusSession = form.focusField === "check_out" && missing >= 0
+                    ? missing : form.focusField === "check_out" ? form.sessions.length - 1 : 0;
+            }
+        } catch (error) {
+            form.error = error.cause?.message || error.message || "Unable to load punch times.";
+        } finally {
+            form.loading = false;
+        }
+    }
+
+    addPunchSession(form = this.state.punchEditor) {
+        const key = form.sessions.length;
+        form.sessions.push({key, id: false, check_in: "", check_out: "", checkout_day_offset: 0});
+        form.focusField = "check_in";
+        form.focusSession = key;
+    }
+
+    closePunchEditor() {
+        if (!this.state.punchEditor?.saving) this.state.punchEditor = null;
+    }
+
+    onPunchEditorKeydown(event) {
+        if (event.key === "Escape") {
+            event.stopPropagation();
+            this.closePunchEditor();
+        }
+    }
+
+    async savePunchSessions() {
+        const form = this.state.punchEditor;
+        if (!form || form.saving || form.loading || !form.version) return;
+        const {employee, date} = form;
+        const sessions = form.sessions.map(({id, check_in, check_out, checkout_day_offset}) =>
+            ({id, check_in, check_out, checkout_day_offset: check_out ? Number(checkout_day_offset) : 0}));
+        const sequence = this.loadSequence;
+        const cardSequence = ++this.cardRefreshSequence;
+        form.saving = true;
+        form.error = "";
+        this.state.savingIds[employee.id] = true;
+        try {
+            const data = await this.orm.silent.call("bambus.attendance.dashboard", "save_dashboard_punch_sessions",
+                [employee.id, date, sessions, form.version], {reason: form.reason, card_filters: this.serverFilters});
+            if (sequence === this.loadSequence && date === this.state.selectedDate) {
+                this.applyEmployeeRefresh(employee, data, cardSequence);
+            }
+            this.state.punchEditor = null;
+            this.notification.add("Attendance updated.", {type: "success"});
+        } catch (error) {
+            form.error = error.cause?.message || error.message || "Unable to save punch times.";
+        } finally {
+            form.saving = false;
+            this.state.savingIds[employee.id] = false;
+        }
     }
 
     openApprovals() {

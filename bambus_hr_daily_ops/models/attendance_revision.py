@@ -5,8 +5,46 @@ from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
 
+_DEFER_PUNCH_VALIDATION = object()
+
+
 class AttendanceRevision(models.Model):
     _inherit = 'hr.attendance'
+
+    @api.constrains('check_in', 'check_out', 'employee_id', 'missing_checkout')
+    def _check_validity(self):
+        if self.env.context.get('_defer_dashboard_punch_validation') is not _DEFER_PUNCH_VALIDATION:
+            super()._check_validity()
+
+    def _save_dashboard_punch_batch(self, updates, additions, reason):
+        """Validate and audit the final set of punches as one manual correction."""
+        edited = self.browse(list(updates))
+        before = edited._revision_punches()
+        keys = edited._revision_keys()
+        model = self.env['hr.attendance'].with_context(
+            attendance_change_reason=reason, bambus_attendance_event_source='manual',
+        )
+        for values in additions:
+            keys |= model.new(values)._revision_keys()
+        for punch in edited:
+            keys |= model.new(dict({
+                'employee_id': punch.employee_id.id,
+                'check_in': punch.check_in, 'check_out': punch.check_out,
+            }, **updates[punch.id]))._revision_keys()
+        snapshots = model._revision_before(keys)
+        batch = model.with_context(bambus_skip_recompute=True,
+                                   _defer_dashboard_punch_validation=_DEFER_PUNCH_VALIDATION)
+        # Adjacent punches can move together across their old boundaries.
+        # Native overlap checks must see the final intervals.
+        for punch_id, values in updates.items():
+            batch.browse(punch_id).write(values)
+        added = batch.create(additions) if additions else batch.browse()
+        changed = model.browse([*updates, *added.ids])
+        changed._check_validity()
+        model.flush_model(['worked_hours', 'check_in', 'check_out', 'employee_id'])
+        model._bambus_recompute_impacted(keys)
+        saved = changed.sorted(lambda punch: (punch.check_in, punch.id))
+        model._revision_finish(keys, snapshots, before, saved._revision_punches(), 'updated')
 
     def _revision_keys(self):
         return {(att.employee_id.id, att._bambus_local_day(value))

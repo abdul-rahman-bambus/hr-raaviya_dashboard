@@ -3,7 +3,7 @@ import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
-from odoo.tools import create_index
+from odoo.tools import create_index, format_datetime
 from .employee import build_google_maps_route_url
 
 

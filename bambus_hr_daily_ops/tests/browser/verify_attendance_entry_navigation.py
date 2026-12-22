@@ -1,4 +1,4 @@
-"""Verify each daily-card pencil opens only that employee's selected-day punches.
+"""Verify Daily Attendance pencil navigation and split-punch editing.
 
 Run on an isolated test DB with Playwright/Chromium:
 python bambus_hr_daily_ops/tests/browser/verify_attendance_entry_navigation.py \
@@ -121,6 +121,35 @@ def main():
                     {'fields': ['fine_hours', 'fine_amount']})[0]
                 assert saved['fine_hours'] == 6 and saved['fine_amount'] == 187.68
 
+                if index < 2:
+                    extra_punch = create('hr.attendance', {'employee_id': employee,
+                        'check_in': utc('2026-10-22 20:15')})
+                    original_card = card.element_handle()
+                    card.get_by_role('button', name='Edit checkout').click()
+                    editor = page.get_by_role('dialog', name='Update Punch Times')
+                    checkouts = editor.get_by_label('Check Out', exact=True)
+                    expect(checkouts).to_have_count(3)
+                    expect(checkouts.nth(2)).to_be_focused()
+                    checkouts.nth(2).fill('21:00')
+                    editor.get_by_role('button', name='+ Add Session').click()
+                    editor.get_by_label('Check In', exact=True).nth(3).fill('18:15')
+                    checkouts.nth(3).fill('18:45')
+                    with page.expect_response(lambda response: response.url.endswith('/save_dashboard_punch_sessions')) as saved_punches:
+                        editor.get_by_role('button', name='Save All Changes').click()
+                    result = saved_punches.value.json()
+                    assert 'error' not in result, result.get('error', {}).get('data', {}).get('message')
+                    new_punch, = rpc('hr.attendance', 'search', [[
+                        ['employee_id', '=', employee], ['check_in', '=', utc('2026-10-22 18:15')]]])
+                    created.append(('hr.attendance', new_punch))
+                    expect(editor).to_be_hidden()
+                    expect(card).to_contain_text('8h 30m')
+                    expect(date_input).to_have_value('2026-10-22')
+                    expect(search).to_have_value(name)
+                    assert original_card.evaluate('(card) => card.isConnected')
+                    closed, = rpc('hr.attendance', 'read', [[extra_punch], ['check_out']])
+                    assert closed['check_out'] == utc('2026-10-22 21:00')
+                    assert [row['id'] for row in result['result']['daily_attendance']] == [employee]
+
             # A card without punches must still expose the route and open an empty list.
             page.evaluate("""() => odoo.__WOWL_DEBUG__.root.env.services.action.doAction({
                 type: 'ir.actions.client', tag: 'bambus_attendance_editor',
@@ -133,7 +162,8 @@ def main():
             assert loaded.value.json()['result']['records'] == []
             assert page.locator('.o_list_view .o_data_row').count() == 0
             assert not errors, errors
-            print('PASS: installed pencil for Monthly/Daily/Hourly; correct employee/date, split punches, adjacent dates excluded, empty day opens native list; corrected punches refresh on return while approved fines remain saved.')
+            print('PASS: installed pencil for Monthly/Daily/Hourly and split-punch editor for Monthly/Daily. '
+                  'Missing checkout and added sessions refresh one card on the selected date with the search retained.')
         finally:
             for model, record in reversed(created):
                 rpc(model, 'unlink', [[record]])
