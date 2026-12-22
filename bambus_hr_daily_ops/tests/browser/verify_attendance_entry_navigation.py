@@ -149,6 +149,24 @@ def main():
                     closed, = rpc('hr.attendance', 'read', [[extra_punch], ['check_out']])
                     assert closed['check_out'] == utc('2026-10-22 21:00')
                     assert [row['id'] for row in result['result']['daily_attendance']] == [employee]
+                    expect(card.locator('.o_bae_punch_tile.active')).to_be_visible()
+                    expect(card.get_by_role('button', name='Present', exact=True)).to_have_count(0)
+
+                    card.get_by_role('button', name='Edit checkout').click()
+                    expect(checkouts).to_have_count(4)
+                    editor.get_by_role('button', name='Delete session 3', exact=True).click()
+                    expect(editor.get_by_text('Will be deleted when you save')).to_be_visible()
+                    assert rpc('hr.attendance', 'search_count', [[['id', '=', new_punch]]]) == 1
+                    with page.expect_response(lambda response: response.url.endswith('/save_dashboard_punch_sessions')) as deleted:
+                        editor.get_by_role('button', name='Save All Changes').click()
+                    deletion = deleted.value.json()
+                    assert 'error' not in deletion, deletion.get('error', {}).get('data', {}).get('message')
+                    created.remove(('hr.attendance', new_punch))
+                    assert rpc('hr.attendance', 'search_count', [[['id', '=', new_punch]]]) == 0
+                    expect(editor).to_be_hidden()
+                    expect(card).to_contain_text('8h 00m')
+                    expect(date_input).to_have_value('2026-10-22')
+                    expect(search).to_have_value(name)
 
             # A card without punches must still expose the route and open an empty list.
             page.evaluate("""() => odoo.__WOWL_DEBUG__.root.env.services.action.doAction({
@@ -163,7 +181,7 @@ def main():
             assert page.locator('.o_list_view .o_data_row').count() == 0
             assert not errors, errors
             print('PASS: installed pencil for Monthly/Daily/Hourly and split-punch editor for Monthly/Daily. '
-                  'Missing checkout and added sessions refresh one card on the selected date with the search retained.')
+                  'Session corrections, additions and deletions refresh one card on the selected date with the search retained.')
         finally:
             for model, record in reversed(created):
                 rpc(model, 'unlink', [[record]])

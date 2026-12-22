@@ -74,8 +74,10 @@
     font-weight: 700;
 }
 .o_bae_punch_editor { width: min(680px, 100%); }
+.o_bae_action.present.o_bae_punch_tile > div { justify-content: space-between; width: 100%; }
+.o_bae_punch_tile button { white-space: nowrap; }
 .o_bae_punch_session {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
     align-items: start;
     margin: 0 0 10px;
     padding: 12px;
@@ -85,10 +87,14 @@
 }
 .o_bae_punch_session > strong { padding-top: 25px; }
 .o_bae_punch_session .o_bae_missing_checkout_label { display: inline-block; margin-top: 6px; }
-.o_bae_punch_session .o_bae_punch_day { margin-top: 8px; }
+.o_bae_punch_session .o_bae_punch_day { flex-direction: row; align-items: center; margin-top: 8px; }
+.o_bae_punch_day input[type="checkbox"] { width: 16px; min-height: 16px; padding: 0; }
+.o_bae_session_delete { margin-top: 18px; color: #84525a; }
+.o_bae_punch_removed { grid-column: span 2; display: grid; align-self: center; gap: 3px; }
 @media (max-width: 520px) {
-    .o_bae_punch_session { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .o_bae_punch_session { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; }
     .o_bae_punch_session > strong { grid-column: 1 / -1; padding-top: 0; }
+    .o_bae_session_delete { margin-top: 16px; }
 }
 .o_bae_action.fine.o_bae_approved { background:#85232a; color:#fff; }
 .o_bae_action.overtime.o_bae_approved { background:#203c66; color:#fff; }

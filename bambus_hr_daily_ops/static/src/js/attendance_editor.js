@@ -53,7 +53,7 @@ export class AttendanceEditor extends AttendanceDashboard {
         this.punchEditorScrollTop = this.attendanceScroll.el?.scrollTop || 0;
         this.state.punchEditor = {
             employee, date: this.state.data.date, focusField,
-            sessions: [], reason: "", loading: false, saving: false, error: "",
+            sessions: [], nextSessionKey: 0, reason: "", loading: false, saving: false, error: "",
         };
         this.loadPunchSessions();
     }
@@ -67,7 +67,10 @@ export class AttendanceEditor extends AttendanceDashboard {
             const data = await this.orm.silent.call("bambus.attendance.dashboard", "get_dashboard_punch_sessions",
                 [form.employee.id, form.date]);
             form.version = data.version;
-            form.sessions = data.sessions.map((session, key) => ({...session, key}));
+            form.sessions = data.sessions.map((session, key) => ({
+                ...session, key, originalCheckoutOffset: session.checkout_day_offset,
+            }));
+            form.nextSessionKey = form.sessions.length;
             if (!form.sessions.length) {
                 this.addPunchSession(form);
             } else {
@@ -83,10 +86,23 @@ export class AttendanceEditor extends AttendanceDashboard {
     }
 
     addPunchSession(form = this.state.punchEditor) {
-        const key = form.sessions.length;
+        const key = form.nextSessionKey++;
         form.sessions.push({key, id: false, check_in: "", check_out: "", checkout_day_offset: 0});
         form.focusField = "check_in";
         form.focusSession = key;
+    }
+
+    removePunchSession(session) {
+        if (session.id) {
+            session.deleted = true;
+        } else {
+            const form = this.state.punchEditor;
+            form.sessions = form.sessions.filter((row) => row.key !== session.key);
+        }
+    }
+
+    setPunchNextDay(session, event) {
+        session.checkout_day_offset = event.target.checked ? session.originalCheckoutOffset || 1 : 0;
     }
 
     closePunchEditor() {
@@ -104,8 +120,9 @@ export class AttendanceEditor extends AttendanceDashboard {
         const form = this.state.punchEditor;
         if (!form || form.saving || form.loading || !form.version) return;
         const {employee, date} = form;
-        const sessions = form.sessions.map(({id, check_in, check_out, checkout_day_offset}) =>
-            ({id, check_in, check_out, checkout_day_offset: check_out ? Number(checkout_day_offset) : 0}));
+        const sessions = form.sessions.map(({id, check_in, check_out, checkout_day_offset, deleted}) =>
+            deleted ? {id, deleted: true} :
+                {id, check_in, check_out, checkout_day_offset: check_out ? checkout_day_offset : 0});
         const sequence = this.loadSequence;
         const cardSequence = ++this.cardRefreshSequence;
         form.saving = true;
@@ -263,7 +280,9 @@ export class AttendanceEditor extends AttendanceDashboard {
         employee.status_label = {
             present: "Present", absent: "Absent", halfday: "Half Day", leave: "Leave",
         }[status];
-        await this.saveEmployee(employee, { previousStatus, statusManual: true, statusOnly: status === "absent" });
+        await this.saveEmployee(employee, {
+            previousStatus, statusManual: true, statusOnly: status === "absent" || this.canUsePunchEditor(employee),
+        });
     }
 
     applyStatusTransition(employee, previousStatus, nextStatus) {

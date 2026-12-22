@@ -522,6 +522,8 @@ and actual overnight checkouts are labeled with their day offset.
 On Daily Attendance, click a Monthly or Daily employee's check-in, checkout,
 or **Missing Checkout** to edit the selected day's sessions. Enter the actual
 times, use **Next day** for an overnight checkout, and add a session if both
-punches are missing. **Save All Changes** accepts an optional reason and records
-the original and corrected punches in Logs. If the resulting fine or overtime
-proposal changes, review the affected item using the existing approval flow.
+punches are missing. Use the row's trash icon to mark an existing session for
+deletion. **Save All Changes** applies the edits and deletions together,
+accepts an optional reason, and records them in Logs. If the resulting fine or
+overtime proposal changes, review the affected item using the existing approval
+flow.

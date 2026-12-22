@@ -578,6 +578,28 @@ class TestIndependentAttendance(TransactionCase):
         self.assertEqual(afternoon.check_out, datetime(2026, 10, 22, 21))
         self.assertFalse(result['daily_attendance'][0]['missing_checkout'])
 
+    def test_dashboard_punch_batch_deletes_only_on_save_and_audits_review_changes(self):
+        employee, _contract, am, pm, review = self.revision_case()
+        data = self.service.get_dashboard_punch_sessions(employee.id, self.day)
+        sessions = data['sessions']
+        sessions[1]['deleted'] = True
+        sessions[0]['check_in'] = '15:00'
+        with self.assertRaises(ValidationError):
+            self.service.save_dashboard_punch_sessions(employee.id, self.day, sessions, data['version'])
+        self.assertTrue(pm.exists())
+        sessions[0]['check_in'] = '09:55'
+        result = self.service.save_dashboard_punch_sessions(employee.id, self.day, sessions, data['version'])
+        self.assertFalse(pm.exists())
+        self.assertTrue(am.exists())
+        self.assertEqual(result['daily_attendance'][0]['worked_hours'], 4.08)
+        self.assertTrue(review.overtime_re_review_required)
+        audit = self.env['bambus.hr.attendance.time.audit'].search([
+            ('employee_id', '=', employee.id), ('adjustment_type', '=', 'attendance'),
+        ], order='id desc', limit=1)
+        self.assertEqual(audit.punch_changes['operation'], 'deleted')
+        self.assertEqual([row['id'] for row in audit.punch_changes['before']], [pm.id])
+        self.assertFalse(audit.punch_changes['after'])
+
     def test_noop_or_metadata_edit_does_not_supersede_or_duplicate_audit(self):
         employee, contract, am, pm, review = self.revision_case()
         Audit = self.env['bambus.hr.attendance.time.audit']
