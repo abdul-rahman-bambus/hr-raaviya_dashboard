@@ -465,6 +465,13 @@ approved money, and both XLSX downloads. No client assets changed in this fix.
 
 ## Daily-card attendance pencil navigation
 
+In **18.0.1.138.0**, verify that an Hourly card with punches shows a compact
+green punch tile. Click each time and verify that the Hourly punch editor
+opens with the saved check-in and checkout.
+
+Validation passed in 41 OWL Chromium tests and the installed Hourly editor
+workflow.
+
 In **18.0.1.137.0**, verify that Monthly and Daily punch tiles are green when
 punches exist and the status label remains readable on the card. Delete a
 saved session, undo the deletion, then delete it again and save. Check that

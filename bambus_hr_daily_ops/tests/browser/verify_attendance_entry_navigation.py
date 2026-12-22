@@ -167,6 +167,15 @@ def main():
                     expect(card).to_contain_text('8h 00m')
                     expect(date_input).to_have_value('2026-10-22')
                     expect(search).to_have_value(name)
+                else:
+                    expect(card.locator('.o_bae_punch_tile.active')).to_be_visible()
+                    expect(card.get_by_role('button', name='Present', exact=True)).to_have_count(0)
+                    editor = page.get_by_role('dialog', name='Update Punch Times')
+                    for action in ('Edit check-in', 'Edit checkout'):
+                        card.get_by_role('button', name=action, exact=True).click()
+                        expect(editor.get_by_label('Punch In', exact=True)).to_have_value('09:45')
+                        expect(editor.get_by_label('Punch Out', exact=True)).to_have_value('17:45')
+                        editor.get_by_role('button', name='Cancel', exact=True).click()
 
             # A card without punches must still expose the route and open an empty list.
             page.evaluate("""() => odoo.__WOWL_DEBUG__.root.env.services.action.doAction({
@@ -181,7 +190,8 @@ def main():
             assert page.locator('.o_list_view .o_data_row').count() == 0
             assert not errors, errors
             print('PASS: installed pencil for Monthly/Daily/Hourly and split-punch editor for Monthly/Daily. '
-                  'Session corrections, additions and deletions refresh one card on the selected date with the search retained.')
+                  'Session corrections, additions and deletions refresh one card on the selected date with the search retained. '
+                  'The compact Hourly tile opens the original editor from either punch.')
         finally:
             for model, record in reversed(created):
                 rpc(model, 'unlink', [[record]])
