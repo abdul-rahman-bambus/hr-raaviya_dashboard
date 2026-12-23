@@ -92,6 +92,20 @@ class PayrollReviewReport(models.AbstractModel):
             category = category.parent_id
         return False
 
+    def _deduction_multiplier(self, slip):
+        """Normalize saved deduction lines to positive charges and negative reversals."""
+        by_code = defaultdict(float)
+        raw_deductions = 0.0
+        for line in slip.line_ids:
+            by_code[line.code] += line.total
+            if self._category(line, 'DED'):
+                raw_deductions += line.total
+        difference = by_code.get('GROSS', 0.0) - by_code.get('NET', 0.0)
+        positive_deductions = ('GROSS' in by_code and 'NET' in by_code
+                               and slip.company_id.currency_id.is_zero(difference - raw_deductions))
+        direction = 1 if positive_deductions else -1
+        return -direction if slip.credit_note else direction
+
     def _financials(self, slip):
         if not slip.line_ids:
             return dict.fromkeys(('basic', 'overtime', 'holiday_pay', 'allowances', 'all_allowances',
@@ -102,15 +116,10 @@ class PayrollReviewReport(models.AbstractModel):
             by_code[line.code] += sign * line.total
         basic = sum(sign * line.total for line in slip.line_ids if self._category(line, 'BASIC'))
         allowances = sum(sign * line.total for line in slip.line_ids if self._category(line, 'ALW'))
-        raw_deductions = sum(sign * line.total for line in slip.line_ids if self._category(line, 'DED'))
         # Support both saved NET conventions: GROSS + negative DED and
         # GROSS - positive DED. Do not infer the sign from current rule code.
-        deduction_sign = -1
-        if 'GROSS' in by_code and 'NET' in by_code:
-            difference = by_code['GROSS'] - by_code['NET']
-            if slip.company_id.currency_id.is_zero(difference - raw_deductions):
-                deduction_sign = 1
-        deductions = deduction_sign * raw_deductions
+        deduction_sign = sign * self._deduction_multiplier(slip)
+        deductions = deduction_sign * sum(sign * line.total for line in slip.line_ids if self._category(line, 'DED'))
         fine = deduction_sign * sum(by_code[code] for code in ('LATE', 'LF'))
         advance = deduction_sign * sum(by_code[code] for code in ('LO', 'SAR'))
         overtime = by_code['OT']
@@ -489,25 +498,33 @@ class PayrollReviewReport(models.AbstractModel):
         return rows, counts
 
     def _write_sheet(self, workbook, name, columns, rows, wizard, totals=False, employee_count=None,
-                     include_ctc=False, include_rates=False, empty_totals=False, decimal_hours=False):
+                     include_ctc=False, include_rates=False, empty_totals=False, decimal_hours=False, notes=None):
         sheet = workbook.add_worksheet(name)
         title = workbook.add_format({'bold': True, 'font_size': 14, 'font_color': '#233B53'})
         header = workbook.add_format({'bold': True, 'bg_color': '#DDEBF7', 'border': 1, 'text_wrap': True})
         formats = {'text': workbook.add_format({'valign': 'top'}),
                    'number': workbook.add_format({'num_format': '0.##'}),
                    'money': workbook.add_format({'num_format': '#,##0.00;[Red]-#,##0.00'}),
-                   'duration': workbook.add_format({'num_format': '[h]:mm'})}
+                   'duration': workbook.add_format({'num_format': '[h]:mm'}),
+                   'date': workbook.add_format({'num_format': 'dd-mmm-yyyy'}),
+                   'datetime': workbook.add_format({'num_format': 'dd-mmm-yyyy hh:mm:ss'})}
         warning = workbook.add_format({'bg_color': '#FFF2CC'})
         start, end = wizard._period_dates()
         sheet.write_string(0, 0, name, title)
-        status_label = dict(wizard._fields['payslip_status']._description_selection(self.env))[wizard.payslip_status]
-        sheet.write_string(1, 0, f'{wizard.company_id.name} | {start} to {end} | {wizard.company_id.currency_id.name} | Status: {status_label}')
+        scope = f'{wizard.company_id.name} | {start} to {end} | {wizard.company_id.currency_id.name}'
+        if 'payslip_status' in wizard._fields:
+            status_label = dict(wizard._fields['payslip_status']._description_selection(self.env))[wizard.payslip_status]
+            scope += f' | Status: {status_label}'
+        sheet.write_string(1, 0, scope)
         units = 'Hours: decimal hours.' if decimal_hours else 'Durations: HH:MM.'
-        sheet.write_string(2, 0, 'Salary: saved payslip lines. Attendance/reviews: current records. ' + units + ' Blank values: unavailable.')
-        sheet.write_string(3, 0, 'Summary: one row per employee. Exact duplicate payslips are resolved; Payroll Review lists exclusions. Overlapping periods need review.')
+        if notes is None:
+            notes = ('Salary: saved payslip lines. Attendance/reviews: current records. ' + units + ' Blank values: unavailable.',
+                     'Summary: one row per employee. Exact duplicate payslips are resolved; Payroll Review lists exclusions. Overlapping periods need review.')
+        for line, note in enumerate(notes, 2):
+            sheet.write_string(line, 0, note)
         for col, (key, label, kind) in enumerate(columns):
             sheet.write_string(5, col, label, header)
-            sheet.set_column(col, col, 25 if kind == 'text' else 18, formats[kind])
+            sheet.set_column(col, col, 25 if kind in ('text', 'datetime') else 18, formats[kind])
         sheet.set_row(5, 42)
         for index, row in enumerate(rows, 6):
             for col, (key, label, kind) in enumerate(columns):
@@ -517,6 +534,8 @@ class PayrollReviewReport(models.AbstractModel):
                 elif kind == 'text':
                     # Never interpret staff names/notes beginning with '=' as formulas.
                     sheet.write_string(index, col, str(value), formats[kind])
+                elif kind in ('date', 'datetime'):
+                    sheet.write_datetime(index, col, value, formats[kind])
                 else:
                     sheet.write_number(index, col, value / 24 if kind == 'duration' else value, formats[kind])
             if row.get('issues') or row.get('pending') or row.get('issue'):

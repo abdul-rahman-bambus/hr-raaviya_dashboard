@@ -46,6 +46,7 @@ def main():
         contract = False
         batch = False
         empty_wizard = False
+        punch = False
         try:
             contract = rpc('hr.contract', 'create', [{'name': 'Browser Monthly Contract',
                 'employee_id': employee, 'company_id': company, 'date_start': '2026-09-01',
@@ -175,9 +176,44 @@ def main():
                 assert not hidden(7) and not hidden(8), 'Calendar and paid weekly-off columns must remain visible'
                 assert sheet.find("s:sheetData/s:row[@r='5']", namespace).get('hidden') != '1'
             assert page.evaluate('originalWebClient.isConnected')
+            punch = rpc('hr.attendance', 'create', [{'employee_id': employee,
+                'check_in': '2026-09-10 09:00:00', 'check_out': '2026-09-10 17:00:00'}])
+            for action_xmlid, menu_xmlid, filename, tabs in (
+                ('action_punch_log_report', 'menu_hrms_punch_log_report', 'punch-logs',
+                 ['Punch Logs', 'Daily Totals']),
+                ('action_hrms_deduction_report', 'menu_hrms_deduction_report', 'deduction-report',
+                 ['Deduction Summary', 'Deduction Lines', 'Fine Details']),
+            ):
+                records = rpc('ir.model.data', 'search_read', [[['module', '=', 'hr_payslip_excel_report'],
+                    ['name', 'in', [action_xmlid, menu_xmlid]]]], {'fields': ['name', 'res_id']})
+                ids = {record['name']: record['res_id'] for record in records}
+                assert str(ids[menu_xmlid]) in menus
+                page.goto(f'{args.url}/odoo/action-{ids[action_xmlid]}')
+                button = page.get_by_role('button', name='Download Excel', exact=True)
+                button.wait_for()
+                if filename == 'deduction-report':
+                    assert report.locator('option:checked').inner_text() == 'Deduction Report'
+                    page.locator('.o_field_widget[name="duration_type"] select').select_option(label='Custom Date Range')
+                for field, value in [('start_date', '09/01/2026'), ('end_date', '09/30/2026')]:
+                    field_input = page.locator(f'.o_field_widget[name="{field}"] input')
+                    field_input.fill(value)
+                    field_input.press('Tab')
+                page.locator('.o_field_widget[name="employee_ids"] input').fill('Payroll Browser Verification')
+                page.get_by_role('option', name='Payroll Browser Verification', exact=True).click()
+                with page.expect_download() as event:
+                    button.click()
+                download = event.value
+                assert download.suggested_filename == f'{filename}-2026-09-01-2026-09-30.xlsx'
+                with zipfile.ZipFile(download.path()) as archive:
+                    workbook = ET.fromstring(archive.read('xl/workbook.xml'))
+                    assert [sheet.attrib['name'] for sheet in workbook.findall('s:sheets/s:sheet', namespace)] == tabs
+                    if filename == 'punch-logs':
+                        assert b'Payroll Browser Verification' in archive.read('xl/sharedStrings.xml')
             assert not errors, errors
-            print('Empty Summary warns in Odoo without navigation/download; standard batch UI, report filters, both XLSX exports and persistent web client: passed')
+            print('Installed payroll workflow and all four XLSX downloads passed, including both new HRMS report shortcuts.')
         finally:
+            if punch:
+                rpc('hr.attendance', 'unlink', [[punch]])
             if empty_wizard:
                 rpc('payslip.excel.wizard', 'unlink', [[empty_wizard]])
             if payslips:

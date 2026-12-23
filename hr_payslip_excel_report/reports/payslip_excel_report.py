@@ -23,7 +23,7 @@ class ExcelReportController(http.Controller):
         except UserError as error:
             raise BadRequest(str(error)) from error
         start, end = wizard._period_dates()
-        name = 'payroll-review' if wizard.report_type == 'review' else 'payslip-summary'
+        name = {'review': 'payroll-review', 'deduction': 'deduction-report', 'summary': 'payslip-summary'}[wizard.report_type]
         return request.make_response(content, headers=[
             ('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
             ('Content-Disposition', content_disposition(f'{name}-{start}-{end}.xlsx')),
