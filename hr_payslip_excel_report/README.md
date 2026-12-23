@@ -1,5 +1,26 @@
 # Payroll reports: standard batch workflow
 
+**18.0.4.29.0** adds two Excel downloads under **HRMS > Reports**.
+
+- **Punch Logs Report** lists every recorded session, with full local check-in
+  and checkout timestamps, one line per punch pair, and separate daily totals.
+  The date filter uses the local check-in date. Overnight checkouts keep their
+  following-day timestamp. The workbook shows system proposals and HR-approved
+  fine and overtime as separate columns. Each approval is counted once.
+- **Deduction Report** uses saved payslip lines. It shows employee totals for
+  attendance fines, loan or salary advance, and other deductions. The detail
+  sheets list the salary rules and the available saved daily fine breakdown.
+  The company, employee, pay period and payslip status filters use the same
+  scope as Payslip Summary. Credit notes reverse deduction amounts.
+
+Upgrade `hr_payslip_excel_report` to enable both shortcuts. The exports are
+read-only and use the existing attendance and payroll access rules.
+
+Validation passed in 64 Odoo tests and the installed browser workflow for all
+four Excel downloads. The Daily salary baseline case also failed against the
+unchanged main branch on the same test database and was excluded from the
+passing run.
+
 **18.0.4.28.0** shows regular worked hours separately from approved overtime and
 paid weekly-off days in Payslip Summary. Monthly/Daily regular hours exclude
 weekly-off punches, public-holiday work and payroll overtime. Hourly rows retain

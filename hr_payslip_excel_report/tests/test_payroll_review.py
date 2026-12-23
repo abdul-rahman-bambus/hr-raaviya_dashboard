@@ -312,6 +312,63 @@ class TestPayrollReview(TransactionCase):
             self.assertEqual(float(net.text), 8700)
         self.assertEqual(slip.line_ids.filtered(lambda line: line.code == 'NET').total, 8700)
 
+    def test_deduction_report_reconciles_both_salary_signs_and_credit_notes(self):
+        slip = self.slip()
+        self.finance(slip)
+        credit = self.slip(credit_note=True)
+        for code, amount, category in [('LF', 25., 'DED'), ('GROSS', 100., 'GROSS'), ('NET', 75., 'NET')]:
+            self.salary(credit, code, amount, category)
+        wizard = self.wizard(report_type='deduction')
+        self.assertIn('/my_excel/download', wizard.action_download_payslip_excel_report()['url'])
+        self.assertEqual(self.env.ref('hr_payslip_excel_report.menu_hrms_deduction_report').action,
+                         self.env.ref('hr_payslip_excel_report.action_hrms_deduction_report'))
+        ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        with zipfile.ZipFile(io.BytesIO(wizard._generate_xlsx())) as archive:
+            workbook = ET.fromstring(archive.read('xl/workbook.xml'))
+            self.assertEqual([s.attrib['name'] for s in workbook.findall('s:sheets/s:sheet', ns)],
+                             ['Deduction Summary', 'Deduction Lines', 'Fine Details'])
+            summary = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+            self.assertEqual(float(summary.find("s:sheetData/s:row/s:c[@r='H7']/s:v", ns).text), 275)
+            self.assertEqual(float(summary.find("s:sheetData/s:row/s:c[@r='E7']/s:v", ns).text), 75)
+        self.assertEqual(slip.line_ids.filtered(lambda line: line.code == 'LATE').total, -100)
+
+    def test_punch_log_export_keeps_split_sessions_overnight_and_one_approval(self):
+        punch_model = self.env['hr.attendance']
+        for check_in, check_out in [
+            ('2026-09-01 04:30:00', '2026-09-01 07:30:00'),
+            ('2026-09-01 14:30:00', '2026-09-01 19:00:00'),
+            ('2026-09-02 04:30:00', False),
+        ]:
+            punch_model.create({'employee_id': self.employee.id, 'check_in': check_in, 'check_out': check_out})
+        self.env['bambus.attendance.day.review'].create({
+            'employee_id': self.employee.id, 'company_id': self.company.id, 'date': '2026-09-01',
+            'fine_state': 'approved', 'fine_hours': 0.5, 'fine_amount': 65,
+        })
+        wizard = self.env['hr.punch.log.report.wizard'].with_context(tz='Asia/Kolkata').create({
+            'company_id': self.company.id, 'start_date': '2026-09-01', 'end_date': '2026-09-01',
+            'employee_ids': [Command.set(self.employee.ids)],
+        })
+        punches, _tz = wizard._punches()
+        self.assertEqual(len(punches), 2)
+        self.assertEqual(wizard.action_download_punch_logs()['report_type'], 'xlsx')
+        report = self.env['report.hr_payslip_excel_report.punch_logs'].with_context(
+            active_model=wizard._name, tz='Asia/Kolkata')
+        content, _extension = report.create_xlsx_report(wizard.ids, {})
+        ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            workbook = ET.fromstring(archive.read('xl/workbook.xml'))
+            self.assertEqual([s.attrib['name'] for s in workbook.findall('s:sheets/s:sheet', ns)],
+                             ['Punch Logs', 'Daily Totals'])
+            logs = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+            self.assertEqual(float(logs.find("s:sheetData/s:row/s:c[@r='P7']/s:v", ns).text), 0)
+            self.assertEqual(float(logs.find("s:sheetData/s:row/s:c[@r='P8']/s:v", ns).text), 65)
+            check_in = float(logs.find("s:sheetData/s:row/s:c[@r='E8']/s:v", ns).text)
+            check_out = float(logs.find("s:sheetData/s:row/s:c[@r='F8']/s:v", ns).text)
+            self.assertEqual(int(check_out) - int(check_in), 1)
+        user = new_test_user(self.env, login='punch_report_employee', groups='base.group_user')
+        with self.assertRaises(AccessError):
+            wizard.with_user(user)._punches()
+
     def test_detailed_summary_salary_components_and_contract_salary(self):
         self.finance(self.slip())
         data = self.report._data(self.wizard(report_type='summary'))

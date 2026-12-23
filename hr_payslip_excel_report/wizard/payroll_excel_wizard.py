@@ -9,7 +9,7 @@ class PayslipReportWizard(models.TransientModel):
     _description = 'Payroll Reports'
 
     report_type = fields.Selection([
-        ('summary', 'Payslip Summary'), ('review', 'Payroll Review'),
+        ('summary', 'Payslip Summary'), ('review', 'Payroll Review'), ('deduction', 'Deduction Report'),
     ], required=True, default='summary')
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
     duration_type = fields.Selection([
@@ -81,12 +81,14 @@ class PayslipReportWizard(models.TransientModel):
 
     def _generate_xlsx(self):
         self._validate_scope()
+        if self.report_type == 'deduction':
+            return self.env['report.hr_payslip_excel_report.deduction']._generate(self)
         return self.env['report.hr_payslip_excel_report.payroll_review']._generate(self)
 
     def _report_payslips(self):
         """Validate content before navigation, using the download's selection."""
         slips = self._selected_payslips()
-        if self.report_type == 'summary' and not slips:
+        if self.report_type in ('summary', 'deduction') and not slips:
             raise UserError(_(
                 'No payslips match the selected company, period and filters.\n\n'
                 'Generate payslips first from Payroll > Payslip Batches, then '

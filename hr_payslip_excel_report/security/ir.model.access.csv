@@ -1,2 +1,3 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_payslip_excel_wizard_user,access.payslip.excel.wizard.user,model_payslip_excel_wizard,hr_payroll_community.group_hr_payroll_community_user,1,1,1,1
+access_punch_log_report_hr,access.punch.log.report.hr,model_hr_punch_log_report_wizard,hr.group_hr_user,1,1,1,1

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_punch_log_report_wizard" model="ir.ui.view">
+        <field name="name">hr.punch.log.report.wizard.form</field>
+        <field name="model">hr.punch.log.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Punch Logs Report">
+                <group>
+                    <field name="company_id" options="{'no_create': True}"/>
+                    <field name="start_date"/>
+                    <field name="end_date"/>
+                    <field name="employee_ids" widget="many2many_tags" domain="[('company_id', '=', company_id)]"
+                           options="{'no_create': True}"/>
+                </group>
+                <footer>
+                    <button name="action_download_punch_logs" string="Download Excel" type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_punch_log_report" model="ir.actions.act_window">
+        <field name="name">Punch Logs Report</field>
+        <field name="res_model">hr.punch.log.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_punch_log_report_wizard"/>
+        <field name="target">new</field>
+    </record>
+    <record id="action_punch_log_xlsx" model="ir.actions.report">
+        <field name="name">Punch Logs Report</field>
+        <field name="model">hr.punch.log.report.wizard</field>
+        <field name="report_type">xlsx</field>
+        <field name="report_name">hr_payslip_excel_report.punch_logs</field>
+        <field name="report_file">hr_payslip_excel_report.punch_logs</field>
+        <field name="print_report_name">'punch-logs-%s-%s' % (object.start_date, object.end_date)</field>
+        <field name="attachment_use" eval="False"/>
+        <field name="groups_id" eval="[(4, ref('hr.group_hr_user'))]"/>
+    </record>
+    <record id="action_hrms_deduction_report" model="ir.actions.act_window">
+        <field name="name">Deduction Report</field>
+        <field name="res_model">payslip.excel.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="hr_payslip_employees_excel_report"/>
+        <field name="context">{'default_report_type': 'deduction'}</field>
+        <field name="target">new</field>
+    </record>
+    <menuitem id="menu_hrms_reports" name="Reports" parent="bambus_hr_daily_ops.menu_bambus_hrms_root" sequence="45"/>
+    <menuitem id="menu_hrms_punch_log_report" name="Punch Logs Report" parent="menu_hrms_reports"
+              action="action_punch_log_report" sequence="10" groups="hr.group_hr_user"/>
+    <menuitem id="menu_hrms_deduction_report" name="Deduction Report" parent="menu_hrms_reports"
+              action="action_hrms_deduction_report" sequence="20"
+              groups="hr_payroll_community.group_hr_payroll_community_user"/>
+</odoo>
