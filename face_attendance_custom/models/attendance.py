@@ -218,11 +218,15 @@ class HrAttendanceInherit(models.Model):
                 ))
 
             if not attendance.check_out:
-                day_start_utc, _local_date = self._get_day_start_and_day(attendance.employee_id, attendance.check_in)
+                timezone = pytz.timezone(attendance.employee_id._get_tz())
+                local_day = pytz.UTC.localize(attendance.check_in).astimezone(timezone).date()
+                local_start = timezone.localize(datetime.combine(local_day, time.min), is_dst=False)
+                local_end = timezone.localize(datetime.combine(local_day + timedelta(days=1), time.min), is_dst=False)
                 same_day_open = self.env['hr.attendance'].search([
                     ('employee_id', '=', attendance.employee_id.id),
                     ('check_out', '=', False),
-                    ('check_in', '>=', day_start_utc),
+                    ('check_in', '>=', local_start.astimezone(pytz.UTC).replace(tzinfo=None)),
+                    ('check_in', '<', local_end.astimezone(pytz.UTC).replace(tzinfo=None)),
                     ('id', '!=', attendance.id),
                 ], order='check_in desc', limit=1)
                 if same_day_open:

@@ -80,6 +80,29 @@ class TestMissingCheckout(TransactionCase):
         self.assertTrue(second.missing_checkout)
         self.assertFalse(second.check_out)
 
+    def test_hr_can_save_prior_day_punch_while_today_is_open(self):
+        attendance = self.env['hr.attendance']
+        today_at = datetime(2026, 11, 23, 18, 30)  # Tuesday 00:00 IST, still Monday in UTC.
+        today = self._punch(self.employee, today_at)
+        previous = attendance.create({
+            'employee_id': self.employee.id, 'check_in': datetime(2026, 11, 23, 4),
+        })
+        revised_check_in = datetime(2026, 11, 23, 4, 15)
+        previous.write({'check_in': revised_check_in})
+        self.assertEqual(previous.check_in, revised_check_in)
+
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            attendance.create({
+                'employee_id': self.employee.id, 'check_in': datetime(2026, 11, 23, 9),
+            })
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            previous.write({'check_out': datetime(2026, 11, 23, 19)})
+
+        previous.write({'check_out': datetime(2026, 11, 23, 12)})
+        self.assertEqual(previous.worked_hours, 7.75)
+        self.assertEqual(today.check_in, today_at)
+        self.assertFalse(today.check_out)
+
     def test_auto_checkout_skips_opted_in_company(self):
         first = self._punch(self.employee, datetime(2026, 11, 23, 4))
         with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 11, 23, 13)):
