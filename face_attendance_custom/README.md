@@ -2,6 +2,19 @@
 
 This module adds face-attendance data, attendance routes and employee live maps.
 
+## Historical punch corrections in 18.0.0.5
+
+HR can add or correct a previous day's punch while a later day's punch
+remains open. Attendance validation limits the open-punch check to the date
+of the edited check-in in the employee's timezone. Odoo still blocks duplicate
+open punches on that date and checkouts that overlap another entry.
+
+Deploy and upgrade `face_attendance_custom`, then restart Odoo.
+
+Ten targeted Odoo tests passed, including past-day edits across local midnight.
+Three checkout tests reproduced their existing failures on the unchanged main
+branch and were excluded from the passing run.
+
 ## Missing map assets fix — 18.0.0.2
 
 The backend manifest introduced in commit 51eed1f referenced local Leaflet and
