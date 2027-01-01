@@ -9,6 +9,18 @@
       <field name="arch" type="xml">
 
         <xpath expr="//app[@name='hr_attendance']" position="inside">
+          <block title="Monthly Payroll" name="monthly_basic_pay_settings" groups="hr_payroll_community.group_hr_payroll_community_manager">
+            <setting string="Monthly Basic Pay Calculation"
+                     company_dependent="1"
+                     help="Applies to monthly basic pay only. Actual attendance, paid-day reporting, overtime, fines and saved salary lines are unchanged by saving this setting. Recompute existing draft payslips to apply it.">
+              <field name="monthly_basic_pay_policy" widget="radio"/>
+              <div class="text-muted mt-2">
+                The 30-day deduction option deducts unpaid calendar-day equivalents from 30 in fully covered months.
+                Partial contract or payslip months use actual paid equivalents divided by 30.
+                Exclude Weekly Offs uses scheduled non-weekly-off dates (public holidays take precedence).
+              </div>
+            </setting>
+          </block>
           <block title="Attendance Automation">
             <setting string="Default Automation Rules"
                      help="Used when an employee has no individual attendance automation template.">

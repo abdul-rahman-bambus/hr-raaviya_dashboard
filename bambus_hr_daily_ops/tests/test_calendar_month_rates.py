@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta
 
 from odoo import fields
 from odoo.tests.common import TransactionCase
+from odoo.addons.bambus_hr_attendance_ot_fine.monthly_basic import monthly_basic_amount
 
 
 class TestCalendarMonthRates(TransactionCase):
@@ -248,8 +249,105 @@ class TestCalendarMonthRates(TransactionCase):
         self.assertEqual(slip.line_ids.filtered(lambda row: row.code == 'LF').total, -expected_fine)
         slip.state = 'done'
         salary_lines = [(row.id, row.total) for row in slip.line_ids]
+        contract.company_id.monthly_basic_pay_policy = 'fixed_30_deduction'
         contract.wage = 24000
         self.env['hr.attendance.overtime'].bambus_recompute_range(employee.ids, work_date, work_date)
         line.action_refresh()
         self.assertEqual((line.overtime_amount, line.fine_amount), (expected_ot, expected_fine))
         self.assertEqual([(row.id, row.total) for row in slip.line_ids], salary_lines)
+
+    def test_configurable_basic_policy_preserves_punches_and_saved_salary(self):
+        employee, contract = self.worker()
+        start, end = date(2026, 7, 1), date(2026, 7, 31)
+        punches = self.punches(employee, start, end, excluded={date(2026, 7, 6)})
+        slip = self.slip(employee, contract, start, end)
+        company = contract.company_id
+        self.assertEqual(company.monthly_basic_pay_policy, 'legacy')
+        self.assertAlmostEqual(slip.basic_pay, 12000, places=2)
+        saved_days = slip._get_saved_payable_days()
+        self.assertEqual(saved_days, 30)
+        raw_punches = [(p.id, p.check_in, p.check_out, p.worked_hours) for p in punches]
+        prior_lines = [(row.id, row.total) for row in slip.line_ids]
+
+        company.monthly_basic_pay_policy = 'fixed_30_deduction'
+        self.assertEqual([(row.id, row.total) for row in slip.line_ids], prior_lines)
+        self.assertEqual([(p.id, p.check_in, p.check_out, p.worked_hours) for p in punches],
+                         raw_punches)
+        slip.action_compute_sheet()
+        self.assertAlmostEqual(slip.basic_pay, 11600, places=2)
+        self.assertEqual(slip._get_saved_payable_days(), saved_days)
+        self.assertEqual(contract._get_monthly_daily_rate(), 400)
+
+        company.monthly_basic_pay_policy = 'calendar'
+        slip.action_compute_sheet()
+        self.assertAlmostEqual(slip.basic_pay, 12000 * 30 / 31, places=2)
+        self.assertEqual(slip._get_saved_payable_days(), saved_days)
+        company.monthly_basic_pay_policy = 'exclude_weekly_offs'
+        slip.action_compute_sheet()
+        # Four Sundays are not salary units in this policy; one workday missed.
+        self.assertAlmostEqual(slip.basic_pay, 12000 * 26 / 27, places=2)
+        self.assertEqual(slip._get_saved_payable_days(), saved_days)
+
+        slip.state = 'done'
+        prior_lines = [(row.id, row.total) for row in slip.line_ids]
+        company.monthly_basic_pay_policy = 'legacy'
+        slip.action_compute_sheet()
+        self.assertEqual([(row.id, row.total) for row in slip.line_ids], prior_lines)
+        self.assertEqual([(p.id, p.check_in, p.check_out, p.worked_hours) for p in punches],
+                         raw_punches)
+
+    def test_fixed_30_deductions_all_month_lengths_and_partial_joiner(self):
+        self.env.company.monthly_basic_pay_policy = 'fixed_30_deduction'
+        for year, month in ((2023, 2), (2024, 2), (2026, 4), (2026, 7)):
+            with self.subTest(year=year, month=month):
+                start = date(year, month, 1)
+                end = date(year, month, monthrange(year, month)[1])
+                employee, contract = self.worker()
+                missed = next(start + timedelta(days=i) for i in range(7)
+                              if (start + timedelta(days=i)).weekday() != 6)
+                self.punches(employee, start, end, excluded={missed})
+                slip = self.slip(employee, contract, start, end)
+                self.assertAlmostEqual(slip.basic_pay, 11600, places=2)
+                self.punches(employee, missed, missed)
+                slip.action_compute_sheet()
+                self.assertAlmostEqual(slip.basic_pay, 12000, places=2)
+        employee, contract = self.worker(start='2024-02-15', end='2024-02-29')
+        self.punches(employee, '2024-02-15', '2024-02-29')
+        slip = self.slip(employee, contract, '2024-02-01', '2024-02-29')
+        self.assertAlmostEqual(slip.basic_pay, 6000, places=2)
+
+    def test_new_policy_does_not_change_daily_or_hourly_rates(self):
+        for policy in ('fixed_30_deduction', 'calendar', 'exclude_weekly_offs'):
+            self.env.company.monthly_basic_pay_policy = policy
+            for basis, expected in (('daily', 100), ('hourly', 400)):
+                with self.subTest(policy=policy, basis=basis):
+                    employee, contract = self.worker(basis=basis)
+                    self.punches(employee, '2024-02-01', '2024-02-01')
+                    slip = self.slip(employee, contract, '2024-02-01', '2024-02-01')
+                    self.assertAlmostEqual(slip.basic_pay, expected, places=2)
+
+    def test_monthly_policy_arithmetic_edge_cases(self):
+        for days in (28, 29, 30, 31):
+            for policy, paid, covered, expected in (
+                ('fixed_30_deduction', days, days, 30000),
+                ('fixed_30_deduction', days - 1, days, 29000),
+                ('fixed_30_deduction', days - 0.5, days, 29500),
+                ('fixed_30_deduction', 0, days, 0),
+                ('fixed_30_deduction', 10, 10, 10000),
+                ('calendar', days, days, 30000),
+                ('calendar', days - 1, days, 30000 * (days - 1) / days),
+            ):
+                with self.subTest(days=days, policy=policy, paid=paid, covered=covered):
+                    amount, rate = monthly_basic_amount(30000, policy, days, covered, paid)
+                    self.assertAlmostEqual(amount, expected, places=2)
+                    self.assertGreaterEqual(rate, 0)
+        for paid, covered, scheduled, expected in (
+            (26, 31, 27, 30000 * 26 / 27),
+            (27, 31, 27, 30000),
+            (7, 10, 27, 30000 * 7 / 27),
+            (0, 31, 0, 0),
+        ):
+            amount, _rate = monthly_basic_amount(
+                30000, 'exclude_weekly_offs', 31, covered, paid, scheduled
+            )
+            self.assertAlmostEqual(amount, expected, places=2)

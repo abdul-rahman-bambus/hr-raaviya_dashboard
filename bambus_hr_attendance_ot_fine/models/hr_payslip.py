@@ -6,6 +6,8 @@ import pytz
 from collections import Counter, defaultdict
 import logging
 
+from ..monthly_basic import monthly_basic_amount
+
 
 _logger = logging.getLogger(__name__)
 
@@ -301,6 +303,15 @@ class HrPayslip(models.Model):
 
             emp = slip.employee_id
             contract = slip.contract_id
+            monthly_policy = (
+                (contract.company_id.monthly_basic_pay_policy or "legacy")
+                if contract.wage_type == "monthly" else "legacy"
+            )
+            # Do not make the setting a stored-compute dependency: saving a
+            # preference must not refresh historical payslips. Compute Sheet
+            # already explicitly refreshes draft/verification statistics.
+            if monthly_policy != "legacy":
+                slip.uses_template_regular_pay = True
 
             calendar = contract.resource_calendar_id or emp.resource_calendar_id
             tzname = calendar.tz or self.env.user.tz or "UTC"
@@ -552,6 +563,15 @@ class HrPayslip(models.Model):
                         credits['full_days'] += pay_days >= 1.0
                         if credit:
                             credits[credit] += pay_days
+                        if monthly_policy != "legacy":
+                            credits['covered_days'] += 1
+                            # Normal monthly basic cannot credit more than one
+                            # day per date. Extra approved work remains separate.
+                            if monthly_policy != "exclude_weekly_offs" or not is_weekend:
+                                normal_days = max(0.0, min(1.0, pay_days))
+                                credits['policy_pay_days'] += normal_days
+                                if credit:
+                                    credits['policy_' + credit] += normal_days
                     else:
                         slip.total_regular_pay_amount += pay_days * contract.daily_wage
                         if credit == 'public_holiday':
@@ -596,13 +616,33 @@ class HrPayslip(models.Model):
 
             for (year, month), credits in monthly_credits.items():
                 calendar_days = monthrange(year, month)[1]
-                fully_paid = credits['full_days'] == calendar_days
-                # Keep a fully paid month at the contract wage. A partial
-                # month is prorated on the fixed 30-day payroll basis.
-                daily_basic = contract.wage / calendar_days if fully_paid else contract._get_monthly_daily_rate()
-                slip.total_regular_pay_amount += contract.wage if fully_paid else credits['pay_days'] * daily_basic
-                slip.paid_weekly_off_amount += credits['weekly_off'] * daily_basic
-                slip.paid_public_holiday_amount += credits['public_holiday'] * daily_basic
+                if monthly_policy == "legacy":
+                    fully_paid = credits['full_days'] == calendar_days
+                    # Preserve installed behavior, including partial periods.
+                    daily_basic = contract.wage / calendar_days if fully_paid else contract._get_monthly_daily_rate()
+                    slip.total_regular_pay_amount += contract.wage if fully_paid else credits['pay_days'] * daily_basic
+                    slip.paid_weekly_off_amount += credits['weekly_off'] * daily_basic
+                    slip.paid_public_holiday_amount += credits['public_holiday'] * daily_basic
+                    continue
+
+                scheduled_days = None
+                if monthly_policy == "exclude_weekly_offs":
+                    first = slip.date_from.replace(year=year, month=month, day=1)
+                    last = first + timedelta(days=calendar_days - 1)
+                    month_holidays = slip._get_public_holiday_dates(contract, first, last, tzname)
+                    # Use the whole month's schedule even for partial slips;
+                    # only covered dates contribute to the numerator.
+                    scheduled_days = sum(
+                        day in month_holidays or not emp._is_attendance_weekly_off(day)
+                        for day in (first + timedelta(days=i) for i in range(calendar_days))
+                    )
+                basic, allocation_rate = monthly_basic_amount(
+                    contract.wage, monthly_policy, calendar_days,
+                    credits['covered_days'], credits['policy_pay_days'], scheduled_days,
+                )
+                slip.total_regular_pay_amount += basic
+                slip.paid_weekly_off_amount += credits['policy_weekly_off'] * allocation_rate
+                slip.paid_public_holiday_amount += credits['policy_public_holiday'] * allocation_rate
 
             total_late_raw = sum(late_by_month.values())
 

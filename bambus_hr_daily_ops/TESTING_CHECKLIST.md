@@ -1,5 +1,16 @@
 # Attendance Automation Test Checklist
 
+## Configurable monthly basic pay — 18.0.3.50.0
+
+35 standalone arithmetic assertions and Python/XML syntax checks passed. New
+Odoo regression tests in `TestCalendarMonthRates` cover all month lengths,
+partial contract coverage, policy switching, unchanged actual punches and
+worked-day rows, preserved finalized lines, and unchanged Daily/Hourly basic.
+The Odoo runtime and installed-browser tests were not available for this change.
+Run the relevant tests in an isolated test database before rollout and verify
+the company setting renders under Attendance settings. The earlier results below
+refer to their original releases, not this change.
+
 ## Monthly basic pay on a 30-day basis
 
 114 of 115 targeted Odoo tests passed. The Daily public-holiday expectation
