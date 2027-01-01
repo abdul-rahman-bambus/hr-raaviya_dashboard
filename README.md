@@ -136,16 +136,33 @@ existing batches, payslips and salary data are retained. See the
 
 ## Monthly salary basis
 
-Prorated monthly basic pay uses **Monthly wage × payable days ÷ 30**. A fully
-paid calendar month earns the contracted monthly wage. Evaluate coverage and pay
-for each month separately, including when a payslip spans two months. Paid weekly
-offs and paid public holidays use the same basic-pay basis for eligible credits.
+Upgrade `bambus_hr_attendance_ot_fine` to **18.0.3.50.0**. In Settings >
+Attendances > Monthly Payroll, select **Monthly Basic Pay Calculation** for the
+active company. The default **Existing Raaviya calculation** retains current
+monthly basic pay. The following opt-in options affect only monthly basic:
 
-Monthly per-minute fines and salary-derived overtime use the same 30-day
-daily rate. Fixed rates, Daily and Hourly contract rates, and saved approvals
-retain their existing treatment. Upgrade `custom_hr_payroll` to **18.0.4.24.0**
-and `bambus_hr_attendance_ot_fine` to **18.0.3.49.0** and recompute affected
-draft payslips before exporting.
+- **Calendar Month:** normal paid-day equivalents / actual calendar month days.
+- **Every Month 30 Days (Deduct Unpaid Days):** for a full month of slip and
+  contract coverage, deduct unpaid calendar-day equivalents from 30. A wholly
+  unpaid month is zero; partial slip/contract coverage uses the actual eligible
+  paid-day equivalents / 30 without a calendar adjustment.
+- **Exclude Weekly Offs:** use the full month's effective non-weekly-off dates
+  as the divisor and normal credits on those dates as the numerator. Public
+  holiday precedence is retained; approved special-day earnings remain separate.
+
+Each new policy caps monthly normal day credit at one per date and monthly
+basic at the contracted wage. Cross-month slips evaluate each month separately.
+Actual attendance, worked-day rows, eligibility and reporting remain unchanged.
+Monthly salary-derived fine and overtime rates continue to use wage / 30.
+Saving the company setting does not recompute payslips. Explicitly Compute
+Sheet on the existing Draft/Waiting slips, then compare the saved basic amounts
+in Payslip Summary. No attendance reimport or duplicate payslip is required.
+The existing Compute Sheet workflow may refresh attendance statistics, but
+there is no new operation that creates/edits punches or reprices saved approvals.
+
+Do not expect exact agreement with another payroll system where approved
+attendance or paid-day credits differ. Verify the chosen setting and edge cases
+in an isolated Odoo database before enabling in production.
 
 ## Documentation and release status
 

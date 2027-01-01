@@ -279,12 +279,14 @@ no-punch credits disappear while approved extra earnings stay separate.
 
 ### Monthly basic and salary-derived adjustment rates
 
-Monthly salary-derived OT, fines and prorated monthly basic use wage divided
-by 30. Apply paid-day fractions and salary-rate conversions before rounding. A fully paid calendar month earns the full monthly wage.
-
-Compute Sheet refreshes draft regular pay using the basic-pay divisor. Approved
-OT and fines retain their saved amounts, and finalized salary lines retain
-their stored values.
+Monthly salary-derived OT and fines still use wage divided by 30. Monthly
+basic uses the company's Monthly Basic Pay Calculation in Settings > Attendances
+> Monthly Payroll. The default retains existing proration. See the
+[root README](../../README.md#monthly-salary-basis) for the opt-in policies,
+partial-period handling and exact denominators. Compute Sheet refreshes draft
+regular pay; the setting does not change actual attendance or worked-day rows.
+Approved OT and fines retain their saved amounts, and finalized salary lines
+retain their stored values.
 
 ### Paid-day dashboard labels
 

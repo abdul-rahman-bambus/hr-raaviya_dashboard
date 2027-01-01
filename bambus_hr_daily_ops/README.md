@@ -540,14 +540,18 @@ leave request or leave balance is created by these paid-day booleans.
 
 ### Monthly salary basis
 
-Monthly salary-derived fines, overtime and prorated basic pay use a 30-day divisor. For a monthly salary
-of 12,000, a 15-day paid portion earns 6,000 and a fully paid month earns 12,000.
-Evaluate each month's paid coverage independently when a payslip spans months.
-Paid weekly-off and holiday credits follow the monthly basic-pay basis.
+Monthly basic pay can now be configured per company in Settings > Attendances >
+Monthly Payroll (upgrade `bambus_hr_attendance_ot_fine` to **18.0.3.50.0**).
+Existing Raaviya calculation remains the default. Calendar Month, Every Month
+30 Days (Deduct Unpaid Days), and Exclude Weekly Offs apply only to monthly
+normal basic. See the [root README](../README.md#monthly-salary-basis) for exact
+coverage and weekly-off semantics. No setting change writes raw attendance or
+saved salary lines; recompute existing drafts explicitly. Do not alter attendance
+day classifications to normalize the salary divisor.
 
-Upgrade `custom_hr_payroll` to **18.0.4.24.0** and `bambus_hr_attendance_ot_fine`
-to **18.0.3.49.0**, then recompute affected draft payslips and export again. Paid-day eligibility and approved
-financial adjustments retain their existing treatment.
+Monthly salary-derived fine and overtime rates still use a 30-day divisor:
+for a monthly salary of 12,000 the rate is 400/day in every month.
+Saved approved adjustments and finalized salaries retain their existing amounts.
 
 ### Paid-day dashboard labels
 
